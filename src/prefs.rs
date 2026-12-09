@@ -54,14 +54,14 @@ pub enum UpDown {
 impl UpDown {
     pub fn index(self) -> usize {
         match self {
-            UpDown::RedUp => 0,
-            UpDown::GreenUp => 1,
+            UpDown::GreenUp => 0,
+            UpDown::RedUp => 1,
         }
     }
 
     pub fn from_index(index: usize) -> Self {
         match index {
-            1 => UpDown::GreenUp,
+            0 => UpDown::GreenUp,
             _ => UpDown::RedUp,
         }
     }

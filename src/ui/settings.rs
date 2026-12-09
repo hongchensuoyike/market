@@ -51,8 +51,8 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
     let updown = ui::card(t).key("settings/updown-card").child(
         SegmentedControl::new(
             &[
-                crate::t!("settings.updown_red"),
                 crate::t!("settings.updown_green"),
+                crate::t!("settings.updown_red"),
             ],
             Some(s.prefs.up_down.index()),
         )
