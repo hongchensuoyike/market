@@ -67,6 +67,7 @@ src/store.rs        数据目录、原子写
 src/i18n.rs         中英双列静态表；t!/tf! 在 const 中检查 key
 src/scenes/         无网络截图场景
 assets/coin-icons/  内置币种图标（<ticker>.svg|png）与来源说明
+assets/app-icon/    应用图标母版（app-icon.svg）、各尺寸 PNG 与 Windows .ico
 scripts/            启动、刷新 Rune、抓取图标等平台脚本
 ```
 
