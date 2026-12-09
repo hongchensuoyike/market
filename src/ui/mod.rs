@@ -2,7 +2,7 @@ mod chrome;
 mod icons;
 mod kit;
 
-pub use chrome::{feed_footer, page_header, screen, titlebar};
+pub use chrome::{bottom_nav, feed_footer, screen, titlebar};
 pub use kit::*;
 
 pub mod chart;

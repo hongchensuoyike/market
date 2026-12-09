@@ -402,7 +402,7 @@ fn holding_a_row_for_a_second_then_dragging_reorders_the_watchlist() {
 }
 
 #[test]
-fn a_little_mouse_jitter_while_holding_still_starts_a_reorder() {
+fn mouse_travel_while_holding_still_starts_a_reorder() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
@@ -425,9 +425,18 @@ fn a_little_mouse_jitter_while_holding_still_starts_a_reorder() {
 
     let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
     rt.pointer_down(x, y);
-    rt.pointer_move(x + 6.0, y + 5.0);
+    // The hand starts pulling before the second is up; the hold must still fire.
+    rt.pointer_move(x + 6.0, y + 40.0);
     rt.frame(1.05);
-    assert!(rt.state.reorder.is_some(), "a hand resting on the button still holds");
+    assert!(rt.state.reorder.is_some(), "travel before the hold must not cancel it");
+
+    rt.pointer_move(x + 6.0, y + 110.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
+    rt.pointer_up(x + 6.0, y + 110.0);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.reorder.is_none());
 }
 
 #[test]
@@ -631,7 +640,6 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
             1_800_000_000_000,
         );
         s.set_row_h(84);
-        s.set_top_bar_h(64);
     });
     rt.frame(0.0);
     rt.settle_all();
@@ -645,7 +653,7 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
     let [_, _, _, row_h] = rt.presented("row/binance/BTCUSDT").unwrap().0;
     assert_eq!(row_h, 84.0, "row height");
 
-    // The markets tab drops the title band too, and the header setting still sizes Settings.
+    // No tab carries a title band: markets and settings both start with their content.
     rt.update(|s: &mut crate::app::State, _| s.screen = crate::app::Screen::Markets);
     rt.frame(0.0);
     rt.settle_all();
@@ -656,8 +664,14 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
     rt.update(|s: &mut crate::app::State, _| s.screen = crate::app::Screen::Settings);
     rt.frame(0.0);
     rt.settle_all();
-    let [_, _, _, header_h] = rt.presented("settings/header").unwrap().0;
-    assert_eq!(header_h, 64.0, "header height");
+    assert!(
+        rt.presented("body").is_some(),
+        "the settings tab renders its body"
+    );
+    assert!(
+        rt.presented("settings/header").is_none(),
+        "the settings tab has no title band either"
+    );
 }
 
 #[test]
@@ -674,7 +688,7 @@ fn phone_layout_controls_only_appear_without_a_titlebar() {
     );
     rt.frame(0.0);
     rt.settle_all();
-    assert!(rt.find("settings/layout/top-h/slider").is_some());
+    assert!(rt.find("settings/layout/row-h/slider").is_some());
     assert!(
         rt.find("settings/layout/phone-top/slider").is_none(),
         "desktop has no status bar to clear"
@@ -687,16 +701,14 @@ fn phone_layout_controls_only_appear_without_a_titlebar() {
     rt.frame(0.0);
     rt.settle_all();
     assert!(rt.find("settings/layout/phone-top/slider").is_some());
-    let [_, header_y, _, _] = rt.presented("settings/header").unwrap().0;
-    assert_eq!(header_y, 40.0, "the phone inset moves the whole column down");
+    let [_, body_y, _, _] = rt.presented("body").unwrap().0;
+    assert_eq!(body_y, 40.0, "the phone inset moves the whole column down");
 }
 
 #[test]
 fn layout_values_clamp_to_their_range() {
     let mut state = crate::app::State::default();
     state.scene_state();
-    state.set_top_bar_h(9999);
-    assert_eq!(state.prefs.top_bar_h, crate::prefs::TOP_BAR_H_MAX);
     state.set_bottom_bar_h(0);
     assert_eq!(state.prefs.bottom_bar_h, crate::prefs::BOTTOM_BAR_H_MIN);
     state.set_row_h(-5);
@@ -776,7 +788,61 @@ fn the_markets_page_opens_the_search_sheet() {
     rt.frame(1.0 / 60.0);
     rt.settle_all();
     assert!(rt.state.search_open);
-    assert!(rt.presented("search/sheet").is_some());
+    assert!(rt.presented("search/page").is_some());
+}
+
+#[test]
+fn the_search_page_keeps_the_bottom_bar_and_a_tab_leaves_it() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Markets;
+    state.seed_market(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "50100.82000000",
+        5.62,
+        1_800_000_000_000,
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("menu/markets-action").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.search_open);
+
+    // The bar is part of the search page: it closes the page, and its slots are plain tabs
+    // while the search page stands in for the tab that opened it.
+    let [_, page_y, _, page_h] = rt.presented("search/page").unwrap().0;
+    let [_, menu_y, _, menu_h] = rt.presented("menu").unwrap().0;
+    assert!(
+        (page_y + page_h - (menu_y + menu_h)).abs() < 1.0,
+        "the bottom bar closes the search page: {} vs {}",
+        page_y + page_h,
+        menu_y + menu_h
+    );
+    assert!(rt.find("menu/markets").is_some(), "the slot is a tab here");
+    assert!(rt.find("menu/markets-action").is_none());
+
+    let (mx, my) = rt.find("menu/markets").unwrap();
+    rt.pointer_down(mx, my);
+    rt.pointer_up(mx, my);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(!rt.state.search_open, "a tab press leaves the search page");
+    assert_eq!(rt.state.screen, crate::app::Screen::Markets);
+    assert!(
+        rt.find("menu/markets-action").is_some(),
+        "and the slot is the markets action again"
+    );
 }
 
 #[test]

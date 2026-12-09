@@ -232,6 +232,8 @@ fn chart_failed(s: &mut State) {
 fn search(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
+    // Search opens from the markets tab and the bar says so while it is open.
+    s.screen = crate::app::Screen::Markets;
     s.open_search();
     s.set_scene_query("BTC");
     s.search_phase = SearchPhase::Ready;
@@ -246,6 +248,7 @@ fn search(s: &mut State) {
 fn search_empty(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
+    s.screen = crate::app::Screen::Markets;
     s.open_search();
     s.set_scene_query("ZZZZ");
     s.search_phase = SearchPhase::Ready;
@@ -254,6 +257,7 @@ fn search_empty(s: &mut State) {
 fn search_loading(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
+    s.screen = crate::app::Screen::Markets;
     s.open_search();
     s.set_scene_query("BTC");
     s.search_phase = SearchPhase::Loading;

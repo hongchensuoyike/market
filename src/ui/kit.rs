@@ -7,7 +7,6 @@ use crate::model::{Quote, format_pct, format_price};
 use crate::theme::{AppTheme, change_colors, lighten, metrics};
 use crate::ui::icons;
 
-pub const TITLE: TextStyle = TextStyle::new(21.0, 650.0);
 pub const HEADING: TextStyle = TextStyle::new(16.0, 600.0);
 pub const BODY: TextStyle = TextStyle::new(14.0, 450.0);
 pub const LABEL: TextStyle = TextStyle::new(13.0, 550.0);

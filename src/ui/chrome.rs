@@ -6,7 +6,7 @@ use rune::{El, col, el, row, text};
 use crate::app::{Screen, State};
 use crate::theme::{AppTheme, metrics};
 use crate::ui::icons;
-use crate::ui::{CAPTION, MICRO, TITLE};
+use crate::ui::{CAPTION, MICRO};
 
 pub fn titlebar(t: &AppTheme) -> El {
     row()
@@ -64,41 +64,12 @@ fn window_button(
         .child(icon)
 }
 
-/// The page header. The bar keeps the height the layout setting asks for; only its
-/// content is shifted, so a vertical tweak cannot push the scrollable body out of place.
-pub fn page_header(
-    s: &State,
-    t: &AppTheme,
-    key: &'static str,
-    title: impl Into<String>,
-    trailing: Option<El>,
-) -> El {
-    let mut content = row()
-        .key(format!("{key}/content"))
-        .w_full()
-        .h_full()
-        .px(metrics::PAD)
-        .gap(8.0)
-        .center_y()
-        .offset(0.0, s.top_content_y())
-        .child(
-            text(title.into())
-                .font(TITLE)
-                .color(t.text)
-                .grow(1.0)
-                .truncate(),
-        );
-    if let Some(trailing) = trailing {
-        content = content.child(trailing);
-    }
-    row().key(key).w_full().h(s.top_bar_h()).child(content)
-}
-
 pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
     let bar_h = s.bottom_bar_h();
     // The markets tab carries no page header, so its slot in the bar is the page's action:
-    // search while the list stands at its top, the way back once it is scrolled down.
-    let markets = if s.screen == Screen::Markets {
+    // search while the list stands at its top, the way back once it is scrolled down. The
+    // search page is a page of its own, so there the slot is a plain tab again.
+    let markets = if s.screen == Screen::Markets && !s.search_open {
         markets_action(s, t)
     } else {
         nav_button(
@@ -203,11 +174,11 @@ fn nav_button(
 }
 
 /// The markets tab's slot while that tab is on screen: search at the top of the list, the way
-/// back to it once it is scrolled down. The key does not change with the action, so focus and
-/// the slot's place in the bar survive the swap.
+/// back to it once it is scrolled down. Only the glyph changes; the caption stays the tab's own
+/// name, and so does the key, so focus and the slot's place in the bar survive the swap.
 fn markets_action(s: &State, t: &AppTheme) -> El {
     let scrolled = s.markets_scrolled();
-    let (label, icon) = if scrolled {
+    let (action, icon) = if scrolled {
         (
             crate::t!("markets.to_top"),
             icons::arrow_up(metrics::MENU_ICON, t.muted),
@@ -220,9 +191,13 @@ fn markets_action(s: &State, t: &AppTheme) -> El {
     };
     let button = slot(s, t, "menu/markets-action")
         .role("button")
-        .label(label)
+        .label(action)
         .child(icon)
-        .child(text(label).font(MICRO).color(t.muted));
+        .child(
+            text(crate::t!("nav.markets"))
+                .font(MICRO)
+                .color(t.muted),
+        );
     if scrolled {
         button.on_press(|s: &mut State, tx: &mut rune::Tx| s.scroll_markets_top(tx))
     } else {

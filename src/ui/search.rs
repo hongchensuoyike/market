@@ -1,4 +1,5 @@
-//! The full-screen search sheet: debounced query, grouped results, tap to add.
+//! The search page: debounced query, grouped results, tap to add. It replaces the list page
+//! while it is open and keeps the bottom bar, so search is a place you can navigate away from.
 
 use rune::{El, col, el, row, text};
 use rune_kit::TextInput;
@@ -8,7 +9,7 @@ use crate::model::ExchangeId;
 use crate::theme::AppTheme;
 use crate::ui::{self, icons};
 
-pub fn sheet(s: &State, t: &AppTheme) -> El {
+pub fn page(s: &State, t: &AppTheme) -> El {
     let k = crate::theme::kit(t.dark);
     let mut field = TextInput::new(&s.query)
         .placeholder(crate::t!("search.placeholder"))
@@ -94,16 +95,14 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
     };
 
     col()
-        .key("search/sheet")
-        .absolute(0.0, 0.0)
+        .key("search/page")
         .w_full()
         .h_full()
         .fill(t.bg)
-        .modal(true, |s: &mut State| s.close_search())
-        .modal_scope("phone")
         .on_escape(|s: &mut State, _| s.close_search())
         .child(top)
         .child(body)
+        .child(ui::bottom_nav(s, t))
 }
 
 fn centered(t: &AppTheme, label: &'static str) -> El {

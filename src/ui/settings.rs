@@ -10,13 +10,6 @@ use crate::ui;
 
 pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
     let k = crate::theme::kit(t.dark);
-    let top = ui::page_header(
-        s,
-        t,
-        "settings/header",
-        crate::t!("settings.title"),
-        None,
-    );
 
     let language = ui::card(t).key("settings/language-card").child(
         SegmentedControl::new(
@@ -177,7 +170,7 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
         danger,
     ]);
 
-    ui::screen(s, t, Some(top), body, None)
+    ui::screen(s, t, None, body, None)
 }
 
 fn layout_rows(s: &State, t: &AppTheme, k: &Kit, phone: bool) -> Vec<El> {
@@ -196,30 +189,6 @@ fn layout_rows(s: &State, t: &AppTheme, k: &Kit, phone: bool) -> Vec<El> {
         ));
         rows.push(ui::divider(t));
     }
-    rows.push(px_row(
-        t,
-        k,
-        "settings/layout/top-h",
-        crate::t!("settings.top_h"),
-        s.prefs.top_bar_h,
-        crate::prefs::TOP_BAR_H_MIN,
-        crate::prefs::TOP_BAR_H_MAX,
-        |s: &State| s.prefs.top_bar_h,
-        State::set_top_bar_h,
-    ));
-    rows.push(ui::divider(t));
-    rows.push(px_row(
-        t,
-        k,
-        "settings/layout/top-y",
-        crate::t!("settings.top_y"),
-        s.prefs.top_content_y,
-        crate::prefs::TOP_CONTENT_Y_MIN,
-        crate::prefs::TOP_CONTENT_Y_MAX,
-        |s: &State| s.prefs.top_content_y,
-        State::set_top_content_y,
-    ));
-    rows.push(ui::divider(t));
     rows.push(px_row(
         t,
         k,

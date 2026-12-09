@@ -382,6 +382,14 @@ impl State {
     }
 
     pub fn set_screen(&mut self, screen: Screen, tx: &mut Tx) {
+        // The search page stands in for the tab that opened it, so a tab press leaves it,
+        // including the press on that same tab.
+        if self.search_open {
+            self.close_search();
+            if self.screen == screen {
+                return;
+            }
+        }
         if self.screen == screen {
             return;
         }
@@ -761,14 +769,6 @@ impl State {
 
     /// Bar and row geometry is plain UI preference: no secret, saved with the rest.
     /// Values are clamped here as well as on load.
-    pub fn top_bar_h(&self) -> f32 {
-        self.prefs.top_bar_h as f32
-    }
-
-    pub fn top_content_y(&self) -> f32 {
-        self.prefs.top_content_y as f32
-    }
-
     pub fn row_h(&self) -> f32 {
         self.prefs.row_h as f32
     }
@@ -783,16 +783,6 @@ impl State {
 
     pub fn phone_top_inset(&self) -> f32 {
         self.prefs.phone_top_pad as f32
-    }
-
-    pub fn set_top_bar_h(&mut self, px: i32) {
-        self.prefs.top_bar_h = px.clamp(prefs::TOP_BAR_H_MIN, prefs::TOP_BAR_H_MAX);
-        self.persist();
-    }
-
-    pub fn set_top_content_y(&mut self, px: i32) {
-        self.prefs.top_content_y = px.clamp(prefs::TOP_CONTENT_Y_MIN, prefs::TOP_CONTENT_Y_MAX);
-        self.persist();
     }
 
     pub fn set_row_h(&mut self, px: i32) {

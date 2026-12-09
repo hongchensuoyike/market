@@ -70,11 +70,6 @@ impl UpDown {
 pub const REFRESH_CHOICES: [u64; 4] = [5, 10, 30, 60];
 
 /// Layout ranges, in points. Defaults match `theme::metrics` for a fresh settings file.
-pub const TOP_BAR_H_MIN: i32 = 36;
-pub const TOP_BAR_H_MAX: i32 = 76;
-pub const DEFAULT_TOP_BAR_H: i32 = 50;
-pub const TOP_CONTENT_Y_MIN: i32 = -16;
-pub const TOP_CONTENT_Y_MAX: i32 = 16;
 pub const ROW_H_MIN: i32 = 52;
 pub const ROW_H_MAX: i32 = 96;
 pub const DEFAULT_ROW_H: i32 = 65;
@@ -83,7 +78,7 @@ pub const BOTTOM_BAR_H_MAX: i32 = 88;
 pub const DEFAULT_BOTTOM_BAR_H: i32 = 65;
 pub const BOTTOM_CONTENT_Y_MIN: i32 = -16;
 pub const BOTTOM_CONTENT_Y_MAX: i32 = 16;
-/// Extra space below the phone's safe area and above the first header. Desktop windows
+/// Extra space below the phone's safe area and above the page content. Desktop windows
 /// own their titlebar band instead, so this only applies where the app runs full screen.
 pub const PHONE_TOP_PAD_MIN: i32 = 0;
 pub const PHONE_TOP_PAD_MAX: i32 = 120;
@@ -114,12 +109,6 @@ pub struct Prefs {
     pub okx: bool,
     #[serde(default)]
     pub watched: Vec<Watched>,
-    /// Height of the page header, in points.
-    #[serde(default = "default_top_bar_h")]
-    pub top_bar_h: i32,
-    /// Vertical shift of the header's content; positive moves it down.
-    #[serde(default)]
-    pub top_content_y: i32,
     /// Height of one watchlist row, in points.
     #[serde(default = "default_row_h")]
     pub row_h: i32,
@@ -129,13 +118,9 @@ pub struct Prefs {
     /// Vertical shift of the bottom bar's content; positive moves it down.
     #[serde(default)]
     pub bottom_content_y: i32,
-    /// Extra gap between the phone's safe area and the page header.
+    /// Extra gap between the phone's safe area and the page content.
     #[serde(default)]
     pub phone_top_pad: i32,
-}
-
-fn default_top_bar_h() -> i32 {
-    DEFAULT_TOP_BAR_H
 }
 
 fn default_row_h() -> i32 {
@@ -156,8 +141,6 @@ impl Default for Prefs {
             binance: true,
             okx: true,
             watched: Vec::new(),
-            top_bar_h: DEFAULT_TOP_BAR_H,
-            top_content_y: 0,
             row_h: DEFAULT_ROW_H,
             bottom_bar_h: DEFAULT_BOTTOM_BAR_H,
             bottom_content_y: 0,
@@ -177,8 +160,6 @@ impl Prefs {
         if !self.binance && !self.okx {
             self.binance = true;
         }
-        self.top_bar_h = self.top_bar_h.clamp(TOP_BAR_H_MIN, TOP_BAR_H_MAX);
-        self.top_content_y = self.top_content_y.clamp(TOP_CONTENT_Y_MIN, TOP_CONTENT_Y_MAX);
         self.row_h = self.row_h.clamp(ROW_H_MIN, ROW_H_MAX);
         self.bottom_bar_h = self.bottom_bar_h.clamp(BOTTOM_BAR_H_MIN, BOTTOM_BAR_H_MAX);
         self.bottom_content_y = self
