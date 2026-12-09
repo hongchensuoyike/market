@@ -324,6 +324,9 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
         },
     );
 
+    // The row content owns the swipe drag, so a press that starts moving before the hold
+    // threshold still reaches the long press on the body; a claimed axis used to win first.
+    let content = content.touch_drag_axis(true).on_drag_handler(drag_handler);
     let mut body = el()
         .key(swipe_content_key(&swipe_key))
         .w_full()
@@ -331,15 +334,9 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
         .fill(if dragging { t.surface } else { t.bg })
         .live_offset(slot.offset.smooth(motion::SNAPPY))
         .child(content)
-        .touch_drag_axis(true)
-        .claims_drag_axis(true)
-        .drag_threshold(8.0)
         // A hold is not a click: the pointer usually starts moving a moment before the
         // hold threshold, and the default 4 pt slop would cancel the hold for it.
-        // Horizontal travel still goes to the swipe once it claims the axis; vertical travel
-        // is nobody's gesture until this hold fires.
-        .click_slop(1_000.0)
-        .on_drag_handler(drag_handler);
+        .click_slop(1_000.0);
     if dragging {
         body = body
             .radius(14.0)

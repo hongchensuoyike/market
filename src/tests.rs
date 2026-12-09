@@ -449,6 +449,39 @@ fn mouse_travel_while_holding_still_starts_a_reorder() {
 }
 
 #[test]
+fn a_diagonal_start_still_reaches_the_hold() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    // A hand starting to pull diagonally before the guard time is up.
+    rt.pointer_move(x + 50.0, y + 20.0);
+    rt.frame(0.31);
+    assert!(
+        rt.state.reorder.is_some(),
+        "a slightly diagonal start must still lift the row"
+    );
+}
+
+#[test]
 fn ctrl_arrow_keys_move_the_focused_row() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
