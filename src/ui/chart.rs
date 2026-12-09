@@ -2,7 +2,9 @@
 //! interval. Opened by tapping a row on either list page.
 
 use rune::tok::motion;
-use rune::{Align, Color, El, Shape, TextStyle, canvas_with, col, el, row, text};
+use rune::{
+    Align, Color, Drag, El, Key, KeyEvent, Shape, TextStyle, canvas_with, col, el, row, text,
+};
 
 use crate::app::{ChartPhase, ChartState, State};
 use crate::model::{Candle, Interval, format_price, format_volume};
@@ -34,7 +36,7 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
         .modal(true, |s: &mut State| s.close_chart())
         .modal_scope("phone")
         .on_escape(|s: &mut State, _| s.close_chart())
-        .child(head(t, chart))
+        .child(head(s, t, chart))
         .child(intervals(s, t))
         .child(body(t, chart, up, down));
     el()
@@ -47,12 +49,13 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
         .child(panel)
 }
 
-fn head(t: &AppTheme, chart: &ChartState) -> El {
+fn head(s: &State, t: &AppTheme, chart: &ChartState) -> El {
     row()
         .key("chart/head")
         .w_full()
         .gap(8.0)
         .center_y()
+        .child(ui::coin_avatar(s, t, "chart/icon", &chart.row.base))
         .child(
             col()
                 .grow(1.0)
@@ -139,7 +142,12 @@ fn interval_label(interval: Interval) -> &'static str {
 }
 
 fn body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
-    match (&chart.phase, chart.candles.last()) {
+    // The pointer picks a candle to read; with nothing picked, the newest is on show.
+    let shown = chart
+        .hover
+        .and_then(|i| chart.candles.get(i))
+        .or_else(|| chart.candles.last());
+    match (&chart.phase, shown) {
         (ChartPhase::Ready, Some(last)) => col()
             .key("chart/data")
             .w_full()
@@ -224,7 +232,29 @@ fn volume(t: &AppTheme, candle: &Candle) -> El {
 
 fn plot(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
     let candles = chart.candles.clone();
+    let n = candles.len();
+    let hover = chart.hover.filter(|i| *i < n);
     let grid = t.line;
+
+    // One equal slot per candle: its hover target, its press target on a tap, and the tint
+    // that marks the candle being read. The slots tile the plot, so a slot's centre is the
+    // candle's centre.
+    let mut bands = row()
+        .key("chart/bands")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full();
+    for i in 0..n {
+        let mut band = el().a11y_hidden().w_frac(1.0 / n as f32).h_full();
+        if hover == Some(i) {
+            band = band.fill(t.text.alpha(0.07));
+        }
+        band = band
+            .on_hover(move |s: &mut State| s.hover_chart(Some(i)))
+            .on_press(move |s: &mut State| s.hover_chart(Some(i)));
+        bands = bands.child(band);
+    }
+
     el()
         .key("chart/plot")
         .role("img")
@@ -232,11 +262,46 @@ fn plot(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
             "chart.candles",
             &[("pair", &chart.row.pair().display())]
         ))
+        .focusable(true)
         .w_full()
         .h(PLOT_H)
         .radius(12.0)
         .fill(t.sunken)
         .clip_soft(12.0)
+        // A finger or a held mouse drags across the plot to read candle after candle; a
+        // pointer that leaves puts the newest back on show.
+        .on_drag(move |s: &mut State, d: &mut Drag, _| {
+            if n == 0 || !(d.w > 0.0) {
+                return;
+            }
+            let at = (d.x / d.w * n as f32).floor().clamp(0.0, n as f32 - 1.0);
+            s.hover_chart(Some(at as usize));
+        })
+        .touch_drag_axis(true)
+        .claims_drag_axis(true)
+        .on_hover_change(|s: &mut State, inside, _| {
+            if !inside {
+                s.hover_chart(None);
+            }
+        })
+        .on_key(|s: &mut State, ev: &KeyEvent, _| {
+            let len = s.chart.as_ref().map_or(0, |chart| chart.candles.len());
+            if len == 0 {
+                return false;
+            }
+            let current = s.chart.as_ref().and_then(|chart| chart.hover).unwrap_or(len - 1);
+            match ev.key {
+                Key::Left => {
+                    s.hover_chart(Some(current.saturating_sub(1)));
+                    true
+                }
+                Key::Right => {
+                    s.hover_chart(Some((current + 1).min(len - 1)));
+                    true
+                }
+                _ => false,
+            }
+        })
         .child(
             canvas_with(move |size, _scale| marks(&candles, size, grid, up, down))
                 .key("chart/candles")
@@ -246,6 +311,7 @@ fn plot(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
                 .a11y_hidden()
                 .role("presentation"),
         )
+        .child(bands)
 }
 
 /// One wick and one body per candle, plus three faint gridlines. Coordinates are points, so a

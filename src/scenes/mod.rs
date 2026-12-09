@@ -19,6 +19,7 @@ pub const SCENES: &[Scene] = &[
     ("markets-error", markets_error),
     ("markets-zh", markets_zh),
     ("chart", chart),
+    ("chart-hover", chart_hover),
     ("chart-markets", chart_markets),
     ("chart-zh", chart_zh),
     ("chart-loading", chart_loading),
@@ -179,6 +180,16 @@ fn chart_zh(s: &mut State) {
     s.scene_state();
     fill(s);
     s.seed_chart(btc(), Interval::Week, chart_candles(49_856.41));
+}
+
+fn chart_hover(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.seed_chart(btc(), Interval::Day, chart_candles(49_856.41));
+    if let Some(chart) = &mut s.chart {
+        chart.hover = Some(38);
+    }
 }
 
 fn chart_markets(s: &mut State) {

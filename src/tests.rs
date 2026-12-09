@@ -901,3 +901,81 @@ fn escape_and_the_close_button_close_the_chart() {
     rt.settle_all();
     assert!(rt.state.chart.is_none());
 }
+
+#[test]
+fn moving_over_the_plot_reads_one_candle_at_a_time() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(60),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [px, py, pw, ph] = rt.presented("chart/plot").unwrap().0;
+    let mid = py + ph / 2.0;
+
+    // The middle of the plot is the middle candle.
+    rt.pointer_move(px + pw * 0.5, mid);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(30));
+
+    // The last slot is the newest candle.
+    rt.pointer_move(px + pw - 1.0, mid);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
+
+    // Leaving the plot puts the newest candle back on show.
+    rt.pointer_move(5.0, 5.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.chart.as_ref().unwrap().hover, None);
+}
+
+#[test]
+fn dragging_across_the_plot_scrubs_the_candles() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(60),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [px, py, pw, ph] = rt.presented("chart/plot").unwrap().0;
+    let mid = py + ph / 2.0;
+
+    rt.pointer_down(px + 2.0, mid);
+    rt.pointer_move(px + 20.0, mid);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    rt.pointer_move(px + pw - 2.0, mid);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
+
+    rt.pointer_up(px + pw - 2.0, mid);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
+}

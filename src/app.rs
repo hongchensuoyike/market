@@ -8,6 +8,7 @@ use std::time::Duration;
 use rune::{Latest, TextEdit, Tx};
 use rune_kit::SwipeState;
 
+use crate::coins::CoinIcons;
 use crate::exchanges::{self, FeedOutcome, Registry, SearchOutcome};
 use crate::i18n;
 use crate::model::{Candle, ExchangeId, FetchError, Interval, Quote, SearchHit, Watched};
@@ -51,6 +52,8 @@ pub struct ChartState {
     pub phase: ChartPhase,
     /// Oldest first, as the chart draws them.
     pub candles: Vec<Candle>,
+    /// The candle the pointer is reading, if any; the newest when `None`.
+    pub hover: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -110,6 +113,8 @@ pub struct State {
 
     pub clear_confirm: bool,
     pub swipe: SwipeState<String>,
+    /// The bundled coin logos, decoded off-thread on first sight.
+    pub coin_icons: CoinIcons,
     pub is_scene: bool,
     /// True when the app is the device (no desktop titlebar band). Drives the phone-only
     /// layout controls and the extra top inset.
@@ -150,6 +155,7 @@ impl Default for State {
             search_errors: Vec::new(),
             clear_confirm: false,
             swipe: SwipeState::new(),
+            coin_icons: CoinIcons::default(),
             is_scene: false,
             mobile: cfg!(any(target_os = "android", target_os = "ios")),
             registry: exchanges::shared(),
@@ -164,6 +170,7 @@ impl Default for State {
 
 impl State {
     pub fn set_wakers(&mut self, waker: rune::Waker) {
+        self.coin_icons.set_waker(waker.clone());
         self.search_job.set_waker(waker.clone());
         self.feed_job.set_waker(waker.clone());
         self.market_rows_job.set_waker(waker.clone());
@@ -221,6 +228,12 @@ impl State {
             changed |= self.apply_chart(outcome);
         }
 
+        self.load_coin_icons(tx.scale());
+        if self.is_scene {
+            // A scene is a fixture: its art is part of the expected pixels.
+            self.coin_icons.settle();
+        }
+
         let live = !self.is_scene;
         // A modal over the page hides both lists, so the chart or the search sheet stops the
         // refresh loop the same way an invisible tab does.
@@ -249,6 +262,26 @@ impl State {
             }
         }
         changed
+    }
+
+    /// Ask the image worker for the logos of the visible rows. Nothing is returned: the
+    /// worker's wake redraws the rows once a decode lands, and until then they show a monogram.
+    fn load_coin_icons(&mut self, scale: f32) {
+        match self.screen {
+            Screen::Watchlist => {
+                self.coin_icons
+                    .ensure(self.watched.iter().map(|row| row.base.as_str()), scale);
+            }
+            Screen::Markets => {
+                self.coin_icons
+                    .ensure(self.markets.rows.iter().map(|row| row.base.as_str()), scale);
+            }
+            Screen::Settings => {}
+        }
+        if self.search_open {
+            self.coin_icons
+                .ensure(self.hits.iter().map(|hit| hit.base.as_str()), scale);
+        }
     }
 
     fn start_feed(&mut self, clock: f64, tx: &mut Tx) {
@@ -393,8 +426,22 @@ impl State {
             interval: Interval::Day,
             phase: ChartPhase::Loading,
             candles: Vec::new(),
+            hover: None,
         });
         self.start_chart();
+    }
+
+    /// Point the readout at one candle while the pointer is over the plot, or back at the
+    /// newest one when it leaves.
+    pub fn hover_chart(&mut self, index: Option<usize>) {
+        let Some(chart) = &mut self.chart else {
+            return;
+        };
+        let index = index.filter(|i| *i < chart.candles.len());
+        if chart.hover == index {
+            return;
+        }
+        chart.hover = index;
     }
 
     pub fn close_chart(&mut self) {
@@ -412,6 +459,7 @@ impl State {
         }
         chart.interval = interval;
         chart.candles.clear();
+        chart.hover = None;
         chart.phase = ChartPhase::Loading;
         self.start_chart();
     }
@@ -455,6 +503,7 @@ impl State {
         match outcome.result {
             Ok(candles) if !candles.is_empty() => {
                 chart.candles = candles;
+                chart.hover = None;
                 chart.phase = ChartPhase::Ready;
             }
             Ok(_) => chart.phase = ChartPhase::Failed(FetchError::Parse),
@@ -764,6 +813,7 @@ impl State {
             interval,
             phase: ChartPhase::Ready,
             candles,
+            hover: None,
         });
     }
 }
