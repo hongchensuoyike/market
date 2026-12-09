@@ -364,12 +364,12 @@ fn holding_a_row_briefly_then_dragging_reorders_the_watchlist() {
 
     let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
     rt.pointer_down(x, y);
-    rt.frame(0.25);
-    assert!(rt.state.reorder.is_none(), "the 300 ms hold has not elapsed");
+    rt.frame(0.15);
+    assert!(rt.state.reorder.is_none(), "the 200 ms hold has not elapsed");
     assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT");
 
     rt.frame(0.06);
-    assert!(rt.state.reorder.is_some(), "a 300 ms hold starts a reorder");
+    assert!(rt.state.reorder.is_some(), "a 200 ms hold starts a reorder");
     rt.settle_all();
     let handle = "watchlist/drag-handle/binance/BTCUSDT";
     assert!(
@@ -436,7 +436,7 @@ fn mouse_travel_while_holding_still_starts_a_reorder() {
     rt.pointer_down(x, y);
     // The hand starts pulling before the hold threshold; the hold must still fire.
     rt.pointer_move(x + 6.0, y + 40.0);
-    rt.frame(0.31);
+    rt.frame(0.21);
     assert!(rt.state.reorder.is_some(), "travel before the hold must not cancel it");
 
     rt.pointer_move(x + 6.0, y + 110.0);
@@ -474,7 +474,7 @@ fn a_diagonal_start_still_reaches_the_hold() {
     rt.pointer_down(x, y);
     // A hand starting to pull diagonally before the guard time is up.
     rt.pointer_move(x + 50.0, y + 20.0);
-    rt.frame(0.31);
+    rt.frame(0.21);
     assert!(
         rt.state.reorder.is_some(),
         "a slightly diagonal start must still lift the row"

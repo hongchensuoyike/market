@@ -181,6 +181,7 @@ fn drag_handle(t: &AppTheme, key: &str) -> El {
     row()
         .key(format!("watchlist/drag-handle/{key}"))
         .size(34.0, 34.0)
+        .mr(10.0)
         .radius(10.0)
         .center()
         .fill(t.brand)
@@ -350,7 +351,7 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
     // A short hold lifts the row into a reorder drag; a quicker press stays a tap.
     let hold_key = key.clone();
     body = body
-        .long_press_delay(Duration::from_millis(300))
+        .long_press_delay(Duration::from_millis(200))
         .on_long_press_drag_handler(DragHandler::from_erased(
             move |state: StateAccess<'_>, d: &mut Drag, _| {
                 let Some(state) = state.cast::<State>() else {
