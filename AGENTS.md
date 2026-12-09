@@ -66,6 +66,9 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 
 ## Rules
 
+- Any UI feature starts by searching the local framework under `../rune` (`rune` and
+  `rune-kit`): if it already exposes an API — an `El` builder, a handler, a kit control — call
+  that API instead of hand-rolling the behaviour, gesture, timer or widget here.
 - `view` is pure: no file I/O, clock reads, network, locks, sleeps or logging. Handlers call
   `State` methods; background work returns through `rune::Latest` and `poll`.
 - The refresh loop runs only while the Watchlist or Markets tab is visible, the search sheet is
