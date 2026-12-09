@@ -13,7 +13,6 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("nav.settings", ["Settings", "设置"]),
     ("watchlist.title", ["Watchlist", "自选"]),
     ("watchlist.empty", ["No coins yet", "还没有自选"]),
-    ("feed.updated", ["Updated {{time}}", "更新于 {{time}}"]),
     ("feed.loading", ["Loading", "加载中"]),
     ("feed.network_error", ["Network error", "网络连接失败"]),
     ("feed.exchange_error", ["{{exchange}} · {{reason}}", "{{exchange}} · {{reason}}"]),

@@ -176,15 +176,6 @@ pub fn format_pct(value: f64) -> String {
     format!("{value:+.2}%")
 }
 
-pub fn format_time(ms: i64, _locale: usize) -> String {
-    use chrono::{Local, TimeZone};
-    Local
-        .timestamp_millis_opt(ms)
-        .single()
-        .map(|at| at.format("%H:%M:%S").to_string())
-        .unwrap_or_default()
-}
-
 /// One query, normalized: `BTC/USDT`, `BTC-USDT` and `BTCUSDT` all arrive as a compact
 /// upper-case string; a separator also yields the base and quote halves.
 pub fn normalize_query(query: &str) -> (String, Option<(String, String)>) {

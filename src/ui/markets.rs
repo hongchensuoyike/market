@@ -5,7 +5,7 @@
 
 use rune::{El, GrowthSpec, col, row, text};
 
-use crate::app::{FeedState, MarketsPhase, State};
+use crate::app::{MarketsPhase, State};
 use crate::model::{FetchError, Watched};
 use crate::theme::AppTheme;
 use crate::ui::{self, icons};
@@ -35,15 +35,7 @@ pub fn markets(s: &State, t: &AppTheme) -> El {
         ui::body(vec![list(s, t)])
     };
 
-    let foot = (!s.markets.rows.is_empty()).then(|| {
-        ui::feed_footer(
-            t,
-            "markets",
-            s.markets_updated_text(),
-            matches!(s.markets.feed, FeedState::Loading),
-            s.markets_feed_error(),
-        )
-    });
+    let foot = ui::feed_footer(t, "markets", s.markets_feed_error());
     ui::screen(s, t, top, body, foot)
 }
 

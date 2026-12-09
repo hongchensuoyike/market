@@ -1,4 +1,4 @@
-//! The watchlist tab: one row per exchange/pair, a footer timestamp and the refresh error.
+//! The watchlist tab: one row per exchange/pair, and a footer only when a refresh failed.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use rune_kit::{
     SwipeAction, SwipeActions, SwipeEvent, SwipeRowBounds,
 };
 
-use crate::app::{FeedState, Screen, State};
+use crate::app::{Screen, State};
 use crate::model::Watched;
 use crate::theme::AppTheme;
 use crate::ui::{self, icons};
@@ -55,15 +55,7 @@ pub fn watchlist(s: &State, t: &AppTheme) -> El {
         ui::body(vec![list(s, t)])
     };
 
-    let foot = (!s.watched.is_empty()).then(|| {
-        ui::feed_footer(
-            t,
-            "watchlist",
-            s.updated_text(),
-            matches!(s.feed, FeedState::Loading),
-            s.feed_error(),
-        )
-    });
+    let foot = ui::feed_footer(t, "watchlist", s.feed_error());
     ui::screen(s, t, top, body, foot)
 }
 

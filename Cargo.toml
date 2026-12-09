@@ -21,7 +21,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "3", features = ["json", "gzip"] }
 directories = "6"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sys-locale = "0.3"
 
 # Cargo does not inherit [patch.crates-io] from dependencies; patch from the same sibling

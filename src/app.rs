@@ -10,9 +10,7 @@ use rune_kit::SwipeState;
 
 use crate::exchanges::{self, FeedOutcome, Registry, SearchOutcome};
 use crate::i18n;
-use crate::model::{
-    format_time, now_ms, ExchangeId, FetchError, Quote, SearchHit, Watched,
-};
+use crate::model::{ExchangeId, FetchError, Quote, SearchHit, Watched};
 use crate::prefs::{self, Appearance, Prefs, UpDown, REFRESH_CHOICES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,7 +37,6 @@ pub struct Markets {
     pub quotes: BTreeMap<String, Quote>,
     pub feed: FeedState,
     pub phase: MarketsPhase,
-    pub last_refresh_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,9 +63,7 @@ pub struct State {
     pub quotes: BTreeMap<String, Quote>,
     pub feed: FeedState,
     pub markets: Markets,
-    pub now: i64,
     pub next_refresh: f64,
-    pub last_refresh_at: Option<i64>,
 
     pub search_open: bool,
     pub query: TextEdit,
@@ -103,7 +98,6 @@ impl Default for State {
         };
         i18n::set_locale(locale);
         let quotes = prefs::load_quotes();
-        let last_refresh_at = quotes.values().map(|quote| quote.at_ms).max();
         Self {
             screen: Screen::Watchlist,
             watched: prefs.watched.clone(),
@@ -111,9 +105,7 @@ impl Default for State {
             quotes,
             feed: FeedState::Idle,
             markets: Markets::default(),
-            now: now_ms(),
             next_refresh: 0.0,
-            last_refresh_at,
             search_open: false,
             query: TextEdit::new(""),
             last_query: String::new(),
@@ -164,7 +156,6 @@ impl State {
 
     pub fn tick(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
-        self.now = now_ms();
 
         if self.query.text != self.last_query {
             self.query_changed();
@@ -235,7 +226,6 @@ impl State {
         self.quotes.retain(|key, _| {
             self.watched.iter().any(|row| row.key() == *key)
         });
-        self.last_refresh_at = Some(now_ms());
         let interval = self.prefs.refresh_secs as f64;
         if outcome.errors.is_empty() {
             self.feed = FeedState::Ready;
@@ -283,7 +273,6 @@ impl State {
         for (key, quote) in outcome.quotes {
             self.markets.quotes.insert(key, quote);
         }
-        self.markets.last_refresh_at = Some(now_ms());
         let interval = self.prefs.refresh_secs as f64;
         if outcome.errors.is_empty() {
             self.markets.feed = FeedState::Ready;
@@ -563,23 +552,6 @@ impl State {
         self.prefs.appearance.dark(system_dark)
     }
 
-    pub fn locale(&self) -> usize {
-        i18n::locale()
-    }
-
-    pub fn updated_text(&self) -> Option<String> {
-        self.last_refresh_at.map(|at| self.updated_at_text(at))
-    }
-
-    pub fn markets_updated_text(&self) -> Option<String> {
-        self.markets.last_refresh_at.map(|at| self.updated_at_text(at))
-    }
-
-    fn updated_at_text(&self, at: i64) -> String {
-        let time = format_time(at, self.locale());
-        crate::tf!("feed.updated", &[("time", &time)])
-    }
-
     pub fn feed_error(&self) -> Option<String> {
         feed_error(&self.feed)
     }
@@ -633,7 +605,6 @@ impl State {
         self.swipe = SwipeState::new();
         self.mobile = cfg!(any(target_os = "android", target_os = "ios"));
         self.next_refresh = 0.0;
-        self.last_refresh_at = None;
     }
 
     pub fn seed_market(&mut self, row: Watched, last: &str, change: f64, at: i64) {
@@ -648,7 +619,6 @@ impl State {
             },
         );
         self.markets.rows.push(row);
-        self.markets.last_refresh_at = Some(at);
     }
 
     pub fn seed_quote(&mut self, row: Watched, last: &str, change: f64, at: i64) {
@@ -663,7 +633,6 @@ impl State {
             },
         );
         self.watched.push(row);
-        self.last_refresh_at = Some(at);
     }
 }
 

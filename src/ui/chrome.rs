@@ -191,50 +191,27 @@ fn nav_button(
         )
 }
 
-/// The footer both list pages share: the last refresh time as a refresh button, and the
-/// exchange error with its retry.
-pub fn feed_footer(
-    t: &AppTheme,
-    prefix: &str,
-    updated: Option<String>,
-    loading: bool,
-    error: Option<String>,
-) -> El {
-    let left = if let Some(updated) = updated {
+/// The footer both list pages share. It only exists when the feed has something to report:
+/// the exchange error and its retry. A healthy page has no footer at all.
+pub fn feed_footer(t: &AppTheme, prefix: &str, error: Option<String>) -> Option<El> {
+    let error = error?;
+    Some(
         row()
-            .key(format!("{prefix}/updated"))
-            .role("button")
-            .label(updated.clone())
-            .focusable(true)
-            .h(26.0)
-            .px(4.0)
-            .center()
-            .radius(6.0)
-            .hover(t.surface_2)
-            .motion(motion::SNAPPY)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| s.refresh_now(tx))
-            .child(text(updated).font(CAPTION).color(t.faint))
-    } else if loading {
-        text(crate::t!("feed.loading"))
-            .font(CAPTION)
-            .color(t.faint)
-    } else {
-        el()
-    };
-
-    let mut bar = row()
-        .key(format!("{prefix}/footer"))
-        .w_full()
-        .h(32.0)
-        .px(metrics::PAD)
-        .pb(4.0)
-        .center_y()
-        .gap(8.0)
-        .child(left);
-    if let Some(error) = error {
-        bar = bar
-            .child(el().grow(1.0))
-            .child(text(error).font(CAPTION).color(t.danger).truncate())
+            .key(format!("{prefix}/footer"))
+            .w_full()
+            .h(32.0)
+            .px(metrics::PAD)
+            .pb(4.0)
+            .center_y()
+            .gap(8.0)
+            .child(
+                text(error)
+                    .font(CAPTION)
+                    .color(t.danger)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
             .child(
                 row()
                     .key(format!("{prefix}/retry"))
@@ -254,9 +231,8 @@ pub fn feed_footer(
                             .font(CAPTION)
                             .color(t.danger),
                     ),
-            );
-    }
-    bar
+            ),
+    )
 }
 
 pub fn screen(s: &State, t: &AppTheme, top: El, body: El, footer: Option<El>) -> El {

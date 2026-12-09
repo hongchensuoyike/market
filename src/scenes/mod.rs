@@ -57,7 +57,6 @@ fn fill(s: &mut State) {
     s.seed_quote(Watched::new(ExchangeId::Okx, "SOL-USDT", "SOL", "USDT"), "128.43000000", -1.27, NOW);
     s.seed_quote(Watched::new(ExchangeId::Okx, "DOGE-USDT", "DOGE", "USDT"), "0.08742000", 0.84, NOW);
     s.feed = FeedState::Ready;
-    s.last_refresh_at = Some(NOW);
 }
 
 fn empty(s: &mut State) {
