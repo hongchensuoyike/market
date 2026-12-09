@@ -386,9 +386,10 @@ fn readout(t: &AppTheme, candle: &Candle, x: &Live<[f32; 2]>) -> El {
         .gap(4.0)
         .padding(8.0)
         .radius(9.0)
-        .fill(t.surface.alpha(0.94))
+        // Deliberately see-through: the candles behind the card stay visible, and the card
+        // reads as an overlay rather than a panel punched out of the chart.
+        .fill(t.surface.alpha(0.5))
         .border(1.0, t.line_strong)
-        .shadow(4.0, 12.0, t.shadow)
         .live_offset(x)
         .child(
             row()
@@ -415,7 +416,7 @@ fn field(t: &AppTheme, label: &'static str, value: &str) -> El {
         .child(
             text(format_price(value))
                 .font(TextStyle::new(10.5, 600.0).mono())
-                .color(t.text)
+                .color(t.muted)
                 .truncate(),
         )
 }
