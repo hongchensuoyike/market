@@ -37,7 +37,7 @@ pub fn markets(s: &State, t: &AppTheme) -> El {
     };
 
     let foot = ui::feed_footer(t, "markets", s.markets_feed_error());
-    ui::screen(s, t, top, body, foot)
+    ui::screen(s, t, Some(top), body, foot)
 }
 
 fn centered(t: &AppTheme, label: &'static str) -> El {

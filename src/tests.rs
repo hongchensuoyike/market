@@ -341,6 +341,118 @@ fn opening_one_row_closes_the_previous_row() {
 }
 
 #[test]
+fn holding_a_row_for_a_second_then_dragging_reorders_the_watchlist() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.frame(0.9);
+    assert!(rt.state.reorder.is_none(), "a one-second hold has not elapsed");
+    assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT");
+
+    rt.frame(0.12);
+    assert!(rt.state.reorder.is_some(), "a one-second hold starts a reorder");
+
+    // One row down: past half the 66 pt slot.
+    rt.pointer_move(x, y + 70.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
+    assert_eq!(rt.state.watched[1].key(), "binance/BTCUSDT");
+
+    rt.pointer_up(x, y + 70.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.reorder.is_none(), "releasing ends the reorder");
+    assert_eq!(
+        rt.state.prefs.watched[0].key(),
+        "binance/ETHUSDT",
+        "the new order is kept"
+    );
+
+    // A quick press is still the row's own tap, never a reorder.
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.reorder.is_none());
+    assert_eq!(
+        rt.state.chart.as_ref().map(|chart| chart.row.key()),
+        Some("binance/BTCUSDT".to_string())
+    );
+}
+
+#[test]
+fn ctrl_arrow_keys_move_the_focused_row() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    // Tab to the first row; the titlebar buttons and the tab bar come first.
+    for _ in 0..16 {
+        rt.key(rune::KeyEvent { key: rune::Key::Tab, mods: rune::Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.settle_all();
+        if rt.presented_focus_key() == Some("row/binance/BTCUSDT") {
+            break;
+        }
+    }
+    assert_eq!(
+        rt.presented_focus_key(),
+        Some("row/binance/BTCUSDT"),
+        "the row is reachable with Tab"
+    );
+
+    let ctrl = rune::Mods { ctrl: true, ..rune::Mods::default() };
+    rt.key(rune::KeyEvent { key: rune::Key::Down, mods: ctrl });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
+    assert_eq!(rt.state.watched[1].key(), "binance/BTCUSDT");
+    assert_eq!(rt.state.prefs.watched[0].key(), "binance/ETHUSDT");
+
+    rt.key(rune::KeyEvent { key: rune::Key::Up, mods: ctrl });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT");
+}
+
+#[test]
 fn right_clicking_a_row_offers_delete() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
@@ -497,10 +609,19 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
 
     let [_, _, _, menu_h] = rt.presented("menu").unwrap().0;
     assert_eq!(menu_h, (before + 1) as f32, "bottom bar height");
-    let [_, _, _, header_h] = rt.presented("watchlist/header").unwrap().0;
-    assert_eq!(header_h, 64.0, "header height");
+    assert!(
+        rt.presented("watchlist/header").is_none(),
+        "the watchlist has no title band"
+    );
     let [_, _, _, row_h] = rt.presented("row/binance/BTCUSDT").unwrap().0;
     assert_eq!(row_h, 84.0, "row height");
+
+    // The same header setting still sizes the other tabs.
+    rt.update(|s: &mut crate::app::State, _| s.screen = crate::app::Screen::Markets);
+    rt.frame(0.0);
+    rt.settle_all();
+    let [_, _, _, header_h] = rt.presented("markets/header").unwrap().0;
+    assert_eq!(header_h, 64.0, "header height");
 }
 
 #[test]

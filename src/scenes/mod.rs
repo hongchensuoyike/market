@@ -13,6 +13,7 @@ pub const SCENES: &[Scene] = &[
     ("watchlist-empty", empty),
     ("watchlist-error", error),
     ("watchlist-swipe", watchlist_swipe),
+    ("watchlist-reorder", watchlist_reorder),
     ("watchlist-zh", watchlist_zh),
     ("markets", markets),
     ("markets-loading", markets_loading),
@@ -49,6 +50,14 @@ fn watchlist_swipe(s: &mut State) {
         side: rune_kit::SwipeSide::Trailing,
         width: s.swipe.config().action_width,
     });
+}
+
+fn watchlist_reorder(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    let key = s.watched[1].key();
+    s.begin_reorder(&key);
 }
 
 fn watchlist_zh(s: &mut State) {

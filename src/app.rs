@@ -91,6 +91,15 @@ pub enum FeedState {
     Partial(Vec<(ExchangeId, FetchError)>),
 }
 
+/// A press-and-hold row drag that reorders the watchlist. The list is already reordered
+/// while the gesture runs, so a cancelled drag puts the original order back.
+#[derive(Clone, Debug)]
+pub struct Reorder {
+    key: String,
+    from: usize,
+    original: Vec<Watched>,
+}
+
 pub struct State {
     pub screen: Screen,
     pub prefs: Prefs,
@@ -113,6 +122,8 @@ pub struct State {
 
     pub clear_confirm: bool,
     pub swipe: SwipeState<String>,
+    /// The row being dragged to a new position, if any.
+    pub reorder: Option<Reorder>,
     /// The bundled coin logos, decoded off-thread on first sight.
     pub coin_icons: CoinIcons,
     pub is_scene: bool,
@@ -155,6 +166,7 @@ impl Default for State {
             search_errors: Vec::new(),
             clear_confirm: false,
             swipe: SwipeState::new(),
+            reorder: None,
             coin_icons: CoinIcons::default(),
             is_scene: false,
             mobile: cfg!(any(target_os = "android", target_os = "ios")),
@@ -575,10 +587,97 @@ impl State {
         self.is_watched(&hit.key())
     }
 
+    /// Whether `key` is the row currently being dragged to a new position.
+    pub fn is_reordering(&self, key: &str) -> bool {
+        self.reorder.as_ref().is_some_and(|drag| drag.key == key)
+    }
+
+    /// Start a press-and-hold reorder on the row keyed `key`. Returns whether that row is in
+    /// the list.
+    pub fn begin_reorder(&mut self, key: &str) -> bool {
+        let Some(from) = self.watched.iter().position(|row| row.key() == key) else {
+            return false;
+        };
+        if self.watched.len() < 2 {
+            return false;
+        }
+        let _ = self.swipe.close();
+        self.reorder = Some(Reorder {
+            key: key.to_owned(),
+            from,
+            original: self.watched.clone(),
+        });
+        true
+    }
+
+    /// Move the dragged row to the slot the pointer has travelled to. `dy` is the pointer's
+    /// travel since the press that started the gesture.
+    pub fn drag_reorder(&mut self, dy: f32) {
+        let Some((key, from)) = self.reorder.as_ref().map(|drag| (drag.key.clone(), drag.from))
+        else {
+            return;
+        };
+        let len = self.watched.len();
+        if len < 2 {
+            return;
+        }
+        let slots = (dy / (self.row_h() + 1.0)).round();
+        let target = (from as f32 + slots).clamp(0.0, (len - 1) as f32) as usize;
+        let Some(current) = self.watched.iter().position(|row| row.key() == key) else {
+            return;
+        };
+        if current == target {
+            return;
+        }
+        let row = self.watched.remove(current);
+        self.watched.insert(target, row);
+    }
+
+    /// Finish a reorder, saving the new order only when it actually moved.
+    pub fn end_reorder(&mut self) {
+        let Some(drag) = self.reorder.take() else {
+            return;
+        };
+        let moved = drag.original.len() != self.watched.len()
+            || drag
+                .original
+                .iter()
+                .zip(&self.watched)
+                .any(|(before, after)| before.key() != after.key());
+        if moved {
+            self.persist();
+        }
+    }
+
+    /// Drop a cancelled reorder and put the list back the way it was.
+    pub fn cancel_reorder(&mut self) {
+        if let Some(drag) = self.reorder.take() {
+            self.watched = drag.original;
+        }
+    }
+
+    /// Move one row one slot up or down. The keyboard and assistive-technology path for a
+    /// pointer reorder.
+    pub fn move_row(&mut self, key: &str, delta: isize) -> bool {
+        let Some(index) = self.watched.iter().position(|row| row.key() == key) else {
+            return false;
+        };
+        let len = self.watched.len();
+        let target = (index as isize + delta).clamp(0, len as isize - 1) as usize;
+        if target == index {
+            return false;
+        }
+        let row = self.watched.remove(index);
+        self.watched.insert(target, row);
+        self.persist();
+        true
+    }
+
     pub fn remove(&mut self, key: &str) {
         if self.swipe.open_row().is_some_and(|(id, _)| id == key) {
             let _ = self.swipe.close();
         }
+        self.reorder = None;
         self.watched.retain(|row| row.key() != key);
         self.quotes.remove(key);
         if self.watched.is_empty() {
@@ -590,6 +689,7 @@ impl State {
 
     pub fn clear_watchlist(&mut self) {
         let _ = self.swipe.close();
+        self.reorder = None;
         self.watched.clear();
         self.quotes.clear();
         self.feed = FeedState::Idle;
@@ -774,6 +874,7 @@ impl State {
         self.search_errors.clear();
         self.clear_confirm = false;
         self.swipe = SwipeState::new();
+        self.reorder = None;
         self.mobile = cfg!(any(target_os = "android", target_os = "ios"));
         self.next_refresh = 0.0;
     }

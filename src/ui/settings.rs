@@ -177,7 +177,7 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
         danger,
     ]);
 
-    ui::screen(s, t, top, body, None)
+    ui::screen(s, t, Some(top), body, None)
 }
 
 fn layout_rows(s: &State, t: &AppTheme, k: &Kit, phone: bool) -> Vec<El> {

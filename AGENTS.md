@@ -75,6 +75,10 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   ticker. Its prices are one `ticker/24hr?symbols=[...]` call for the whole page.
 - Adding is always an explicit add control on the row, never the row itself; the search sheet
   stays open after an add so several pairs can be added in a row.
+- The watchlist has no page header: the list starts at the top of the phone.
+- A row is reordered by a press held past one second and then dragged; the list reorders live
+  across row slots and saves on release. A quicker press still opens the K-line modal.
+  `Ctrl+↑/↓` on a focused row is the keyboard and assistive-technology path.
 - Tapping a row opens the K-line modal for that row's own exchange and pair. It shows exactly
   five candle fields (open, high, low, close, volume) for the newest candle and a candle plot;
   day/week/month pick one 60-bar series at a time. Its header prices come from the exchange's

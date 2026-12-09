@@ -235,14 +235,18 @@ pub fn feed_footer(t: &AppTheme, prefix: &str, error: Option<String>) -> Option<
     )
 }
 
-pub fn screen(s: &State, t: &AppTheme, top: El, body: El, footer: Option<El>) -> El {
-    let mut root = col()
-        .key("screen")
-        .w_full()
-        .h_full()
-        .fill(t.bg)
-        .child(top)
-        .child(body);
+pub fn screen(
+    s: &State,
+    t: &AppTheme,
+    top: Option<El>,
+    body: El,
+    footer: Option<El>,
+) -> El {
+    let mut root = col().key("screen").w_full().h_full().fill(t.bg);
+    if let Some(top) = top {
+        root = root.child(top);
+    }
+    root = root.child(body);
     if let Some(footer) = footer {
         root = root.child(footer);
     }

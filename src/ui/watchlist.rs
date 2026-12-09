@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Duration;
 
 use rune::tok::motion;
 use rune::{
@@ -29,8 +30,6 @@ fn swipe_action_key(row_key: &str, action_id: &str) -> String {
 }
 
 pub fn watchlist(s: &State, t: &AppTheme) -> El {
-    let top = ui::page_header(s, t, "watchlist/header", crate::t!("watchlist.title"), None);
-
     let body = if s.watched.is_empty() {
         col()
             .w_full()
@@ -56,7 +55,7 @@ pub fn watchlist(s: &State, t: &AppTheme) -> El {
     };
 
     let foot = ui::feed_footer(t, "watchlist", s.feed_error());
-    ui::screen(s, t, top, body, foot)
+    ui::screen(s, t, None, body, foot)
 }
 
 fn list(s: &State, t: &AppTheme) -> El {
@@ -82,8 +81,10 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         crate::model::ExchangeId::Binance => s.prefs.binance,
         crate::model::ExchangeId::Okx => s.prefs.okx,
     };
+    let dragging = s.is_reordering(&key);
     let press = watched.clone();
-    let content = row()
+    let keys_key = key.clone();
+    let mut content = row()
         .key(format!("row/{key}"))
         .role("button")
         .label(crate::tf!("chart.view", &[("pair", &watched.pair().display())]))
@@ -95,6 +96,21 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         .opacity(if enabled { 1.0 } else { 0.45 })
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.open_chart(press.clone()))
+        .on_key_handler(KeyHandler::from_erased(
+            move |state: StateAccess<'_>, ev: &KeyEvent, _| {
+                let Some(state) = state.cast::<State>() else {
+                    return false;
+                };
+                if !ev.mods.ctrl {
+                    return false;
+                }
+                match ev.key {
+                    Key::Up => state.move_row(&keys_key, -1),
+                    Key::Down => state.move_row(&keys_key, 1),
+                    _ => false,
+                }
+            },
+        ))
         .child(ui::coin_avatar(
             s,
             t,
@@ -121,10 +137,28 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         )
         .child(ui::quote_cell(t, s.quotes.get(&key), s.up_color()));
 
+    let up_key = key.clone();
+    let down_key = key.clone();
+    content = content
+        .a11y_action(
+            "move_up",
+            crate::t!("watchlist.move_up"),
+            move |s: &mut State, _: &mut Tx| {
+                s.move_row(&up_key, -1);
+            },
+        )
+        .a11y_action(
+            "move_down",
+            crate::t!("watchlist.move_down"),
+            move |s: &mut State, _: &mut Tx| {
+                s.move_row(&down_key, 1);
+            },
+        );
+
     let mut block = col()
         .key(format!("watchlist/block/{key}"))
         .w_full()
-        .child(swipe_widget(s, t, watched, content));
+        .child(swipe_widget(s, t, watched, content, dragging));
     if !last {
         block = block.child(ui::divider(t));
     }
@@ -133,7 +167,7 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
 
 /// A row that reveals its trailing action tray under a horizontal drag. Unlike the kit's
 /// `SwipeRow` (touch only), a mouse drag works too, so the desktop window gets the same gesture.
-fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El) -> El {
+fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, dragging: bool) -> El {
     let key = watched.key();
     let swipe_key = format!("watchlist/swipe/{key}");
     let action_w = s.swipe.config().action_width;
@@ -181,13 +215,17 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El) -> El {
     let layout_slot = Rc::clone(&slot);
     root = root.on_layout_any(move |rect, _| layout_slot.rect.set(rect));
 
-    root = root.child(
-        row()
-            .key(format!("{swipe_key}-trailing-tray"))
-            .h_full()
-            .pin(None, Some(0.0), Some(0.0), Some(0.0))
-            .child(tray_action),
-    );
+    // While a row is lifted for reordering its delete tray would peek through the rounded
+    // corners, and the gesture cannot swipe anyway.
+    if !dragging {
+        root = root.child(
+            row()
+                .key(format!("{swipe_key}-trailing-tray"))
+                .h_full()
+                .pin(None, Some(0.0), Some(0.0), Some(0.0))
+                .child(tray_action),
+        );
+    }
 
     let drag_id = key.clone();
     let drag_slot = Rc::clone(&slot);
@@ -262,13 +300,36 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El) -> El {
         .key(swipe_content_key(&swipe_key))
         .w_full()
         .min_w(0.0)
-        .fill(t.bg)
+        .fill(if dragging { t.surface } else { t.bg })
         .live_offset(slot.offset.smooth(motion::SNAPPY))
         .child(content)
         .touch_drag_axis(true)
         .claims_drag_axis(true)
         .drag_threshold(8.0)
         .on_drag_handler(drag_handler);
+    if dragging {
+        body = body.radius(12.0).clip_rounded(12.0).border(1.0, t.line_strong);
+    }
+
+    // A one-second hold lifts the row into a reorder drag; a quicker press stays a tap.
+    let hold_key = key.clone();
+    body = body
+        .long_press_delay(Duration::from_secs(1))
+        .on_long_press_drag_handler(DragHandler::from_erased(
+            move |state: StateAccess<'_>, d: &mut Drag, _| {
+                let Some(state) = state.cast::<State>() else {
+                    return;
+                };
+                match d.phase {
+                    Phase::Down => {
+                        state.begin_reorder(&hold_key);
+                    }
+                    Phase::Move => state.drag_reorder(d.dy),
+                    Phase::Up if d.cancelled() => state.cancel_reorder(),
+                    Phase::Up => state.end_reorder(),
+                }
+            },
+        ));
 
     let menu_key = key.clone();
     body = body.on_secondary_press_local_handler(PointerHandler::from_erased(
