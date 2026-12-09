@@ -85,12 +85,12 @@ fn list(s: &State, t: &AppTheme) -> El {
             |s: &State, i| format!("markets/row/{}", s.markets.rows[i].key()).into(),
             move |s: &State, i| {
                 let row = &s.markets.rows[i];
-                row_widget(s, &theme, &row, i, i + 1 == s.markets.rows.len())
+                row_widget(s, &theme, &row, i + 1 == s.markets.rows.len())
             },
         )
 }
 
-fn row_widget(s: &State, t: &AppTheme, watched: &Watched, index: usize, last: bool) -> El {
+fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
     let key = watched.key();
     let added = s.is_watched(&key);
     let press = watched.clone();
@@ -106,13 +106,6 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, index: usize, last: bo
         .center_y()
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.open_chart(chart_press.clone()))
-        .child(
-            text(format!("{}", index + 1))
-                .font(ui::MICRO)
-                .color(t.faint)
-                .w(22.0)
-                .align(rune::Align::End),
-        )
         .child(ui::coin_avatar(
             s,
             t,
