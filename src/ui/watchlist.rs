@@ -335,7 +335,7 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
         .claims_drag_axis(true)
         .drag_threshold(8.0)
         // A hold is not a click: the pointer usually starts moving a moment before the
-        // one-second threshold, and the default 4 pt slop would cancel the hold for it.
+        // hold threshold, and the default 4 pt slop would cancel the hold for it.
         // Horizontal travel still goes to the swipe once it claims the axis; vertical travel
         // is nobody's gesture until this hold fires.
         .click_slop(1_000.0)
@@ -350,10 +350,10 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
             .motion(motion::SNAPPY);
     }
 
-    // A one-second hold lifts the row into a reorder drag; a quicker press stays a tap.
+    // A short hold lifts the row into a reorder drag; a quicker press stays a tap.
     let hold_key = key.clone();
     body = body
-        .long_press_delay(Duration::from_secs(1))
+        .long_press_delay(Duration::from_millis(300))
         .on_long_press_drag_handler(DragHandler::from_erased(
             move |state: StateAccess<'_>, d: &mut Drag, _| {
                 let Some(state) = state.cast::<State>() else {

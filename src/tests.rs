@@ -341,7 +341,7 @@ fn opening_one_row_closes_the_previous_row() {
 }
 
 #[test]
-fn holding_a_row_for_a_second_then_dragging_reorders_the_watchlist() {
+fn holding_a_row_briefly_then_dragging_reorders_the_watchlist() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
@@ -364,12 +364,12 @@ fn holding_a_row_for_a_second_then_dragging_reorders_the_watchlist() {
 
     let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
     rt.pointer_down(x, y);
-    rt.frame(0.9);
-    assert!(rt.state.reorder.is_none(), "a one-second hold has not elapsed");
+    rt.frame(0.25);
+    assert!(rt.state.reorder.is_none(), "the 300 ms hold has not elapsed");
     assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT");
 
-    rt.frame(0.12);
-    assert!(rt.state.reorder.is_some(), "a one-second hold starts a reorder");
+    rt.frame(0.06);
+    assert!(rt.state.reorder.is_some(), "a 300 ms hold starts a reorder");
 
     // One row down: past half the 66 pt slot.
     rt.pointer_move(x, y + 70.0);
@@ -425,9 +425,9 @@ fn mouse_travel_while_holding_still_starts_a_reorder() {
 
     let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
     rt.pointer_down(x, y);
-    // The hand starts pulling before the second is up; the hold must still fire.
+    // The hand starts pulling before the hold threshold; the hold must still fire.
     rt.pointer_move(x + 6.0, y + 40.0);
-    rt.frame(1.05);
+    rt.frame(0.31);
     assert!(rt.state.reorder.is_some(), "travel before the hold must not cancel it");
 
     rt.pointer_move(x + 6.0, y + 110.0);
