@@ -78,7 +78,10 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   ticker. Its prices are one `ticker/24hr?symbols=[...]` call for the whole page.
 - Adding is always an explicit add control on the row, never the row itself; the search sheet
   stays open after an add so several pairs can be added in a row.
-- The watchlist has no page header: the list starts at the top of the phone.
+- The watchlist has no page header: the list starts at the top of the phone. A press on
+  its bottom-bar slot is the page's own gesture once the tab is already on screen: the list
+  returns to its first row and the feed refreshes now, like the markets slot's back-to-top.
+  From another tab the same press only switches.
 - The markets tab has no page header either. Its bottom-bar slot is the page's one action,
   and only its glyph changes: a magnifier while the list stands at its first row (search), an
   arrow once it is scrolled off it (back to top). The caption stays the tab's own name and the

@@ -999,6 +999,66 @@ fn the_markets_slot_turns_from_search_into_back_to_top() {
 }
 
 #[test]
+fn the_watchlist_tab_pins_the_list_to_its_top_and_refreshes() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for i in 0..40 {
+        state.seed_quote(
+            Watched::new(
+                ExchangeId::Binance,
+                format!("C{i}USDT"),
+                format!("C{i}"),
+                "USDT",
+            ),
+            "1.23",
+            1.5,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
+    let top_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
+
+    // Scroll the list down: the first row leaves the viewport.
+    rt.wheel(195.0, 400.0, -600.0);
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    let scrolled_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
+    assert!(
+        scrolled_y < top_y - 100.0,
+        "the wheel scrolled the list: {scrolled_y} vs {top_y}"
+    );
+
+    // A press on the tab already on screen is the page's gesture: back to the first row and
+    // a refresh now, not at the next scheduled tick.
+    rt.state.next_refresh = 10_000.0;
+    let (x, y) = rt.find("menu/watchlist").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(
+        rt.state.next_refresh, 0.0,
+        "the press asks for a refresh now"
+    );
+    let back_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
+    assert!(
+        (back_y - top_y).abs() < 1.0,
+        "the first row is back where it started: {back_y} vs {top_y}"
+    );
+}
+
+#[test]
 fn the_ranking_keeps_market_cap_order_and_one_row_per_ticker() {
     let json = r#"[
       {"symbol":"eth","market_cap_rank":2},

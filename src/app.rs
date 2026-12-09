@@ -386,11 +386,14 @@ impl State {
         // including the press on that same tab.
         if self.search_open {
             self.close_search();
-            if self.screen == screen {
-                return;
-            }
         }
         if self.screen == screen {
+            // A press on the tab of the page already on screen is that page's own gesture:
+            // the watchlist returns to its first row and asks for fresh quotes. Every
+            // other tab has no such gesture, so the press only leaves the search page.
+            if screen == Screen::Watchlist {
+                self.watchlist_top(tx);
+            }
             return;
         }
         self.screen = screen;
@@ -435,6 +438,13 @@ impl State {
     pub fn scroll_markets_top(&mut self, tx: &mut Tx) {
         self.markets.scrolled = false;
         tx.scroll_to_y("body", 0.0);
+    }
+
+    /// The bottom bar's watchlist slot while that tab is already on screen: back to the
+    /// first row and a fresh set of quotes. A list that is already at its top still refreshes.
+    pub fn watchlist_top(&mut self, tx: &mut Tx) {
+        tx.scroll_to_y("body", 0.0);
+        self.refresh_now(tx);
     }
 
     pub fn open_search(&mut self) {
