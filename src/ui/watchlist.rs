@@ -18,8 +18,6 @@ use crate::model::{format_pct, format_price, Quote, Watched};
 use crate::theme::{AppTheme, change_colors, metrics};
 use crate::ui::{self, icons};
 
-const BINANCE: &str = "#F0B90B";
-const OKX: &str = "#8C9BFF";
 const KEPT_ROWS: usize = 256;
 
 fn swipe_content_key(key: &str) -> String {
@@ -101,14 +99,6 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         .gap(12.0)
         .center_y()
         .opacity(if enabled { 1.0 } else { 0.45 })
-        .child(
-            el().size(8.0, 8.0).radius(4.0).fill(match watched.exchange {
-                crate::model::ExchangeId::Binance => {
-                    rune::color::hex(BINANCE).expect("binance dot")
-                }
-                crate::model::ExchangeId::Okx => rune::color::hex(OKX).expect("okx dot"),
-            }),
-        )
         .child(
             col()
                 .grow(1.0)
