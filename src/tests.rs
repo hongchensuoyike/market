@@ -370,6 +370,15 @@ fn holding_a_row_briefly_then_dragging_reorders_the_watchlist() {
 
     rt.frame(0.06);
     assert!(rt.state.reorder.is_some(), "a 300 ms hold starts a reorder");
+    rt.settle_all();
+    let handle = "watchlist/drag-handle/binance/BTCUSDT";
+    assert!(
+        rt.presented(handle).is_some(),
+        "the lifted row shows its drag handle"
+    );
+    let (_, lifted) = rt.presented("row/binance/BTCUSDT").unwrap();
+    let (_, other) = rt.presented("row/binance/ETHUSDT").unwrap();
+    assert!(lifted > other, "the rest of the list dims: {lifted} vs {other}");
 
     // One row down: past half the 66 pt slot.
     rt.pointer_move(x, y + 70.0);
