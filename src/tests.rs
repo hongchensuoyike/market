@@ -395,6 +395,96 @@ fn opening_one_row_closes_the_previous_row() {
 }
 
 #[test]
+fn a_press_outside_an_open_tray_only_hides_it() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let btc = "binance/BTCUSDT".to_string();
+    let open = |rt: &mut rune::Runtime<crate::app::State>| {
+        let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_move(x - 40.0, y);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_move(x - 120.0, y);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(x - 120.0, y);
+        rt.frame(1.0 / 60.0);
+        for _ in 0..90 {
+            rt.frame(1.0 / 60.0);
+        }
+        rt.settle_all();
+        assert!(rt.state.swipe.is_open(&btc));
+    };
+    let tap = |rt: &mut rune::Runtime<crate::app::State>, key: &str| {
+        let (x, y) = rt.find(key).unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.settle_all();
+    };
+
+    // The open row's own body: hide the tray, do not open its chart.
+    open(&mut rt);
+    tap(&mut rt, "row/binance/BTCUSDT");
+    assert!(rt.state.swipe.open_row().is_none(), "the tray hid");
+    assert!(rt.state.chart.is_none(), "the covered row did not open");
+
+    // Another row: same, and that row opens on the next, separate press.
+    open(&mut rt);
+    tap(&mut rt, "row/binance/ETHUSDT");
+    assert!(rt.state.swipe.open_row().is_none(), "the tray hid");
+    assert!(rt.state.chart.is_none(), "the covered row did not open");
+    tap(&mut rt, "row/binance/ETHUSDT");
+    assert_eq!(
+        rt.state.chart.as_ref().map(|c| c.row.key()),
+        Some("binance/ETHUSDT".to_string()),
+        "the second press reaches the row"
+    );
+    rt.state.chart = None;
+    rt.invalidate();
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    // Empty space below the rows: the page itself hides the tray.
+    open(&mut rt);
+    rt.pointer_down(195.0, 700.0);
+    rt.pointer_up(195.0, 700.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.swipe.open_row().is_none(), "the page hid the tray");
+
+    // A tab: hide the tray and stay on the watchlist for this press.
+    open(&mut rt);
+    tap(&mut rt, "menu/settings");
+    assert!(rt.state.swipe.open_row().is_none(), "the tray hid");
+    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
+
+    // The watchlist tab's own gesture (back to top and refresh) waits for the next press.
+    rt.state.next_refresh = 12.0;
+    open(&mut rt);
+    tap(&mut rt, "menu/watchlist");
+    assert!(rt.state.swipe.open_row().is_none(), "the tray hid");
+    assert_eq!(rt.state.next_refresh, 12.0, "the tab did not refresh yet");
+}
+
+#[test]
 fn holding_a_row_briefly_then_dragging_reorders_the_watchlist() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();

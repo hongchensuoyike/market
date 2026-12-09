@@ -382,6 +382,11 @@ impl State {
     }
 
     pub fn set_screen(&mut self, screen: Screen, tx: &mut Tx) {
+        // A press anywhere but the open delete tray belongs to the tray first: it closes and
+        // stops there, so the tab under the finger never switches on that same press.
+        if self.dismiss_swipe() {
+            return;
+        }
         // The search page stands in for the tab that opened it, so a tab press leaves it,
         // including the press on that same tab.
         if self.search_open {
@@ -467,6 +472,11 @@ impl State {
 
     /// Open the K-line modal on a row and ask for the daily series. Used by both list pages.
     pub fn open_chart(&mut self, row: Watched) {
+        // The first press outside an open tray only hides it; the row under the finger must
+        // not also open its chart.
+        if self.dismiss_swipe() {
+            return;
+        }
         self.chart = Some(ChartState {
             row,
             interval: Interval::Day,
@@ -629,6 +639,9 @@ impl State {
     /// Start a press-and-hold reorder on the row keyed `key`. Returns whether that row is in
     /// the list.
     pub fn begin_reorder(&mut self, key: &str) -> bool {
+        if self.dismiss_swipe() {
+            return false;
+        }
         let Some(from) = self.watched.iter().position(|row| row.key() == key) else {
             return false;
         };
@@ -704,6 +717,16 @@ impl State {
         let row = self.watched.remove(index);
         self.watched.insert(target, row);
         self.persist();
+        true
+    }
+
+    /// Close the open swipe tray because a press landed outside its action. Returns whether a
+    /// tray was open, so the caller can stop the press from also reaching the control under it.
+    pub fn dismiss_swipe(&mut self) -> bool {
+        if self.swipe.open_row().is_none() {
+            return false;
+        }
+        let _ = self.swipe.close();
         true
     }
 

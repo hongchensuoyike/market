@@ -417,6 +417,10 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
     body = body.on_secondary_press_local_handler(PointerHandler::from_erased(
         move |state: StateAccess<'_>, ev: PointerEvent, _| {
             let Some(state) = state.cast::<State>() else { return };
+            // A right-click elsewhere first hides an open tray, as a left press does.
+            if state.dismiss_swipe() {
+                return;
+            }
             let pt = ev.window();
             let _ = state.swipe.open_context_menu(menu_key.clone(), [pt.x, pt.y]);
         },
