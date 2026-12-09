@@ -72,15 +72,15 @@ pub const REFRESH_CHOICES: [u64; 4] = [5, 10, 30, 60];
 /// Layout ranges, in points. Defaults match `theme::metrics` for a fresh settings file.
 pub const TOP_BAR_H_MIN: i32 = 36;
 pub const TOP_BAR_H_MAX: i32 = 76;
-pub const DEFAULT_TOP_BAR_H: i32 = 48;
+pub const DEFAULT_TOP_BAR_H: i32 = 50;
 pub const TOP_CONTENT_Y_MIN: i32 = -16;
 pub const TOP_CONTENT_Y_MAX: i32 = 16;
 pub const ROW_H_MIN: i32 = 52;
 pub const ROW_H_MAX: i32 = 96;
-pub const DEFAULT_ROW_H: i32 = 68;
+pub const DEFAULT_ROW_H: i32 = 65;
 pub const BOTTOM_BAR_H_MIN: i32 = 48;
 pub const BOTTOM_BAR_H_MAX: i32 = 88;
-pub const DEFAULT_BOTTOM_BAR_H: i32 = 58;
+pub const DEFAULT_BOTTOM_BAR_H: i32 = 60;
 pub const BOTTOM_CONTENT_Y_MIN: i32 = -16;
 pub const BOTTOM_CONTENT_Y_MAX: i32 = 16;
 /// Extra space below the phone's safe area and above the first header. Desktop windows
