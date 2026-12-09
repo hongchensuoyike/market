@@ -1,7 +1,8 @@
 //! The markets tab: Binance's top coins by market cap, in rank order.
 //!
 //! The order comes from a cached CoinGecko page; every price comes from Binance's batch ticker
-//! for exactly these pairs.
+//! for exactly these pairs. The tab has no page header: its search lives in the bottom bar's
+//! markets slot, which becomes "back to top" once the list is scrolled off its own top.
 
 use rune::tok::motion;
 use rune::{El, GrowthSpec, col, row, text};
@@ -9,24 +10,9 @@ use rune::{El, GrowthSpec, col, row, text};
 use crate::app::{MarketsPhase, State};
 use crate::model::{FetchError, Watched};
 use crate::theme::AppTheme;
-use crate::ui::{self, icons};
+use crate::ui;
 
 pub fn markets(s: &State, t: &AppTheme) -> El {
-    let top = ui::page_header(
-        s,
-        t,
-        "markets/header",
-        crate::t!("markets.title"),
-        Some(ui::soft_icon(
-            t,
-            "markets/search",
-            crate::t!("markets.search"),
-            icons::search(17.0, t.text),
-            false,
-            |s: &mut State| s.open_search(),
-        )),
-    );
-
     let body = if s.markets.rows.is_empty() {
         match &s.markets.phase {
             MarketsPhase::Failed(error) => failed(t, error),
@@ -37,7 +23,7 @@ pub fn markets(s: &State, t: &AppTheme) -> El {
     };
 
     let foot = ui::feed_footer(t, "markets", s.markets_feed_error());
-    ui::screen(s, t, Some(top), body, foot)
+    ui::screen(s, t, None, body, foot)
 }
 
 fn centered(t: &AppTheme, label: &'static str) -> El {
@@ -88,6 +74,16 @@ fn list(s: &State, t: &AppTheme) -> El {
                 row_widget(s, &theme, &row, i + 1 == s.markets.rows.len())
             },
         )
+        // Off the first row the bottom bar's markets slot offers "back to top" instead of
+        // search. Only a changed answer redraws the bar; a scroll otherwise stays live-only.
+        .on_visible_rows(|s: &mut State, rows: std::ops::Range<usize>| {
+            let scrolled = rows.start > 0;
+            if s.markets.scrolled == scrolled {
+                return false;
+            }
+            s.markets.scrolled = scrolled;
+            true
+        })
 }
 
 fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {

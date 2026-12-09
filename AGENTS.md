@@ -76,6 +76,9 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 - Adding is always an explicit add control on the row, never the row itself; the search sheet
   stays open after an add so several pairs can be added in a row.
 - The watchlist has no page header: the list starts at the top of the phone.
+- The markets tab has no page header either. Its bottom-bar slot is the page's one action:
+  search while the list stands at its first row, "back to top" once it is scrolled off it.
+  The slot keeps its key across the swap; the action follows the list's visible first row.
 - A row is reordered by a press held past one second and then dragged; the list reorders live
   across row slots and saves on release. A quicker press still opens the K-line modal.
   `Ctrl+↑/↓` on a focused row is the keyboard and assistive-technology path.

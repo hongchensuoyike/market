@@ -96,6 +96,20 @@ pub fn page_header(
 
 pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
     let bar_h = s.bottom_bar_h();
+    // The markets tab carries no page header, so its slot in the bar is the page's action:
+    // search while the list stands at its top, the way back once it is scrolled down.
+    let markets = if s.screen == Screen::Markets {
+        markets_action(s, t)
+    } else {
+        nav_button(
+            s,
+            t,
+            "menu/markets",
+            Screen::Markets,
+            icons::trend(metrics::MENU_ICON, t.faint),
+            crate::t!("nav.markets"),
+        )
+    };
     let content = row()
         .key("menu/content")
         .w_full()
@@ -119,21 +133,7 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
             ),
             crate::t!("nav.watchlist"),
         ))
-        .child(nav_button(
-            s,
-            t,
-            "menu/markets",
-            Screen::Markets,
-            icons::trend(
-                metrics::MENU_ICON,
-                if s.screen == Screen::Markets {
-                    t.brand
-                } else {
-                    t.faint
-                },
-            ),
-            crate::t!("nav.markets"),
-        ))
+        .child(markets)
         .child(nav_button(
             s,
             t,
@@ -149,14 +149,35 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
             ),
             crate::t!("nav.settings"),
         ));
+    // Two tabs and a button on the markets tab, three tabs anywhere else.
+    let role = if s.screen == Screen::Markets {
+        "toolbar"
+    } else {
+        "tablist"
+    };
     row()
         .key("menu")
-        .role("tablist")
+        .role(role)
         .w_full()
         .h(bar_h)
         .fill(t.surface)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
         .child(content)
+}
+
+/// One slot of the bottom bar: the geometry every child of it shares.
+fn slot(s: &State, t: &AppTheme, key: &'static str) -> El {
+    col()
+        .key(key)
+        .focusable(true)
+        .grow(1.0)
+        .min_w(0.0)
+        .h(s.bottom_bar_h() - 8.0)
+        .center()
+        .gap(2.0)
+        .radius(12.0)
+        .hover(t.surface_2)
+        .motion(motion::SNAPPY)
 }
 
 fn nav_button(
@@ -168,20 +189,10 @@ fn nav_button(
     label: &'static str,
 ) -> El {
     let active = s.screen == screen;
-    col()
-        .key(key)
+    slot(s, t, key)
         .role("tab")
         .label(label)
         .checked(active)
-        .focusable(true)
-        .grow(1.0)
-        .min_w(0.0)
-        .h(s.bottom_bar_h() - 8.0)
-        .center()
-        .gap(2.0)
-        .radius(12.0)
-        .hover(t.surface_2)
-        .motion(motion::SNAPPY)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| s.set_screen(screen, tx))
         .child(icon)
         .child(
@@ -189,6 +200,34 @@ fn nav_button(
                 .font(MICRO)
                 .color(if active { t.brand } else { t.faint }),
         )
+}
+
+/// The markets tab's slot while that tab is on screen: search at the top of the list, the way
+/// back to it once it is scrolled down. The key does not change with the action, so focus and
+/// the slot's place in the bar survive the swap.
+fn markets_action(s: &State, t: &AppTheme) -> El {
+    let scrolled = s.markets_scrolled();
+    let (label, icon) = if scrolled {
+        (
+            crate::t!("markets.to_top"),
+            icons::arrow_up(metrics::MENU_ICON, t.muted),
+        )
+    } else {
+        (
+            crate::t!("search.title"),
+            icons::search(metrics::MENU_ICON, t.muted),
+        )
+    };
+    let button = slot(s, t, "menu/markets-action")
+        .role("button")
+        .label(label)
+        .child(icon)
+        .child(text(label).font(MICRO).color(t.muted));
+    if scrolled {
+        button.on_press(|s: &mut State, tx: &mut rune::Tx| s.scroll_markets_top(tx))
+    } else {
+        button.on_press(|s: &mut State, _: &mut rune::Tx| s.open_search())
+    }
 }
 
 /// The footer both list pages share. It only exists when the feed has something to report:

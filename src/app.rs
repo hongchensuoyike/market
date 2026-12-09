@@ -38,6 +38,9 @@ pub struct Markets {
     pub quotes: BTreeMap<String, Quote>,
     pub feed: FeedState,
     pub phase: MarketsPhase,
+    /// Whether the list stands off its own top. The bottom bar reads it: at rest the markets
+    /// slot opens search, scrolled it scrolls back instead.
+    pub scrolled: bool,
 }
 
 /// How many candles one K-line request asks for. Sixty bars is two months daily, about a
@@ -411,6 +414,19 @@ impl State {
         let registry = self.registry.clone();
         self.market_rows_job.request((), move |_| registry.market_rows());
         tx.request_poll();
+    }
+
+    /// Whether the markets list stands scrolled off its own top, so its bottom-bar slot offers
+    /// the way back instead of search. A page with no rows has no scroll to undo.
+    pub fn markets_scrolled(&self) -> bool {
+        self.markets.scrolled && !self.markets.rows.is_empty()
+    }
+
+    /// The markets slot in the bottom bar once the list is scrolled off its top. It reports
+    /// itself at the top straight away, so the slot offers search while the glide runs.
+    pub fn scroll_markets_top(&mut self, tx: &mut Tx) {
+        self.markets.scrolled = false;
+        tx.scroll_to_y("body", 0.0);
     }
 
     pub fn open_search(&mut self) {

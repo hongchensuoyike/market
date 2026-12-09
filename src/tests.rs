@@ -402,6 +402,35 @@ fn holding_a_row_for_a_second_then_dragging_reorders_the_watchlist() {
 }
 
 #[test]
+fn a_little_mouse_jitter_while_holding_still_starts_a_reorder() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_move(x + 6.0, y + 5.0);
+    rt.frame(1.05);
+    assert!(rt.state.reorder.is_some(), "a hand resting on the button still holds");
+}
+
+#[test]
 fn ctrl_arrow_keys_move_the_focused_row() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
@@ -616,11 +645,18 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
     let [_, _, _, row_h] = rt.presented("row/binance/BTCUSDT").unwrap().0;
     assert_eq!(row_h, 84.0, "row height");
 
-    // The same header setting still sizes the other tabs.
+    // The markets tab drops the title band too, and the header setting still sizes Settings.
     rt.update(|s: &mut crate::app::State, _| s.screen = crate::app::Screen::Markets);
     rt.frame(0.0);
     rt.settle_all();
-    let [_, _, _, header_h] = rt.presented("markets/header").unwrap().0;
+    assert!(
+        rt.presented("markets/header").is_none(),
+        "the markets tab has no title band either"
+    );
+    rt.update(|s: &mut crate::app::State, _| s.screen = crate::app::Screen::Settings);
+    rt.frame(0.0);
+    rt.settle_all();
+    let [_, _, _, header_h] = rt.presented("settings/header").unwrap().0;
     assert_eq!(header_h, 64.0, "header height");
 }
 
@@ -734,13 +770,70 @@ fn the_markets_page_opens_the_search_sheet() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let (x, y) = rt.find("markets/search").unwrap();
+    let (x, y) = rt.find("menu/markets-action").unwrap();
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
     assert!(rt.state.search_open);
     assert!(rt.presented("search/sheet").is_some());
+}
+
+#[test]
+fn the_markets_slot_turns_from_search_into_back_to_top() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Markets;
+    for i in 0..40 {
+        state.seed_market(
+            Watched::new(
+                ExchangeId::Binance,
+                format!("C{i}USDT"),
+                format!("C{i}"),
+                "USDT",
+            ),
+            "1.23",
+            1.5,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    assert!(!rt.state.markets.scrolled, "the list starts at its top");
+    assert!(
+        rt.find("menu/markets-action").is_some(),
+        "the slot is the search control"
+    );
+    let top_y = rt.presented("markets/row/binance/C0USDT").unwrap().0[1];
+
+    // Scroll the list down: the same slot offers the way back.
+    rt.wheel(195.0, 400.0, -600.0);
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    assert!(rt.state.markets.scrolled, "a scrolled list swaps the slot");
+
+    let (x, y) = rt.find("menu/markets-action").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    assert!(!rt.state.markets.scrolled, "the slot scrolled the list back");
+    let back_y = rt.presented("markets/row/binance/C0USDT").unwrap().0[1];
+    assert!(
+        (back_y - top_y).abs() < 1.0,
+        "the first row is back where it started: {back_y} vs {top_y}"
+    );
 }
 
 #[test]
