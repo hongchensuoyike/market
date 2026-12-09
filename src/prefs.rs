@@ -46,8 +46,8 @@ impl Appearance {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UpDown {
-    #[default]
     RedUp,
+    #[default]
     GreenUp,
 }
 
@@ -136,7 +136,7 @@ impl Default for Prefs {
         Self {
             locale: String::new(),
             appearance: Appearance::System,
-            up_down: UpDown::RedUp,
+            up_down: UpDown::GreenUp,
             refresh_secs: 10,
             binance: true,
             okx: true,
