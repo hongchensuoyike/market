@@ -990,17 +990,29 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
     rt.settle_all();
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(30));
 
+    // The readout sits in the plot, next to the candle it describes.
+    let [rx, ry, rw, rh] = rt.presented("chart/readout").expect("readout").0;
+    assert!(
+        rx >= px + 5.9 && rx + rw <= px + pw - 5.9 && ry >= py && ry + rh <= py + ph,
+        "readout inside the plot: {rx},{ry} {rw}x{rh} in {px},{py} {pw}x{ph}"
+    );
+    let middle = rx;
+
     // The last slot is the newest candle.
     rt.pointer_move(px + pw - 1.0, mid);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
+    let [rx, _, rw, _] = rt.presented("chart/readout").expect("readout").0;
+    assert!(rx > middle, "the readout follows the pointer: {middle} -> {rx}");
+    assert!(rx + rw <= px + pw - 5.9, "readout stays inside the right edge: {rx}+{rw}");
 
-    // Leaving the plot puts the newest candle back on show.
+    // Leaving the plot puts the newest candle back on show and drops the readout.
     rt.pointer_move(5.0, 5.0);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, None);
+    assert!(rt.find("chart/readout").is_none(), "readout leaves the plot");
 }
 
 #[test]
