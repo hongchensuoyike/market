@@ -21,6 +21,7 @@ cargo run --offline -- --snap tmp/watchlist.png --scene watchlist --settle --sca
 cargo run --offline -- --snap tmp/watchlist-light.png --scene watchlist --settle --scale 2 --theme light
 cargo run --offline -- --tree tmp/tree.json --scene watchlist --settle
 cargo test --offline live_apis_answer -- --ignored --nocapture
+powershell -NoProfile -File scripts/fetch-coin-icons.ps1   # refill assets/coin-icons
 ```
 
 `--offline` is deliberate: the machine may not reach the crates.io index. The lockfile and the
@@ -57,7 +58,10 @@ src/exchanges/   Registry + Binance/OKX adapters, process-wide instrument caches
 src/prefs.rs     prefs.json and quotes.json
 src/store.rs     data dir and atomic write
 src/i18n.rs      two-column catalog; t!/tf! check keys in const
+src/coins.rs     ticker -> bundled logo bytes, ImageCache decode, monogram fallback
 src/scenes/      deterministic offline fixtures
+build.rs         scans assets/coin-icons into the bundled icon table
+assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 ```
 
 ## Rules
@@ -77,6 +81,10 @@ src/scenes/      deterministic offline fixtures
   raw decimal strings like every other price.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through
   `f64`; only the 24h change may be `f64`.
+- A row's coin logo is bundled art keyed by the exchange's base ticker (`assets/coin-icons`,
+  `build.rs`, `src/coins.rs`): no image URL, no asset path read at run time, no network. A
+  ticker without art is a monogram, never a blank slot; keep the slot's size the same either
+  way. Scenes wait for their icons (`CoinIcons::settle`) so a snapshot is deterministic.
 - One row is one `(exchange, native symbol)` pair. Do not deduplicate the same pair across
   exchanges.
 - Search hits are grouped by exchange and ranked exact > prefix > contains, with stablecoins

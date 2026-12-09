@@ -197,6 +197,32 @@ where
         .child(icon)
 }
 
+/// A round coin logo from the bundled icon set. Until the image worker finishes, or for a
+/// ticker this build has no art for, it is the ticker's initial in the same circle, so the row
+/// keeps its size and alignment either way.
+pub fn coin_avatar(s: &crate::app::State, t: &AppTheme, key: impl Into<String>, base: &str) -> El {
+    let size = crate::coins::ICON_SIZE;
+    let avatar = el()
+        .key(key)
+        .size(size, size)
+        .radius(size / 2.0)
+        .clip_rounded(size / 2.0)
+        .a11y_hidden()
+        .role("presentation");
+    match s.coin_icons.ready(base) {
+        Some(image) => avatar.pixels(image.pixels()),
+        None => avatar
+            .fill(t.surface_2)
+            .border(1.0, t.line)
+            .center()
+            .child(
+                text(crate::coins::monogram(base))
+                    .font(TextStyle::new(14.0, 600.0))
+                    .color(t.faint),
+            ),
+    }
+}
+
 pub fn empty(t: &AppTheme, glyph: El, title: impl Into<String>, action: Option<El>) -> El {
     let mut content = col()
         .w_full()

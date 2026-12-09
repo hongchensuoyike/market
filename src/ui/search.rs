@@ -167,7 +167,7 @@ fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
     let press = hit.clone();
     let key = format!("search/hit/{}", hit.key());
     row()
-        .key(key)
+        .key(key.clone())
         .role("listitem")
         .label(hit.pair().display())
         .w_full()
@@ -178,6 +178,12 @@ fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
         .radius(12.0)
         .fill(t.surface)
         .border(1.0, t.line)
+        .child(ui::coin_avatar(
+            s,
+            t,
+            format!("search/icon/{}", hit.key()),
+            &hit.base,
+        ))
         .child(
             col()
                 .grow(1.0)

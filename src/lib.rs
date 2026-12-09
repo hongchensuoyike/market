@@ -1,6 +1,7 @@
 #![deny(unsafe_code)]
 
 mod app;
+mod coins;
 mod exchanges;
 mod i18n;
 mod model;

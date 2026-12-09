@@ -902,6 +902,66 @@ fn escape_and_the_close_button_close_the_chart() {
     assert!(rt.state.chart.is_none());
 }
 
+/// The avatar slot a list row draws: the bundled coin art once decoded, or the ticker's
+/// initial in the same 34-point circle.
+fn assert_avatar(rt: &rune::Runtime<crate::app::State>, key: &str) {
+    let (rect, opacity) = rt.presented(key).unwrap_or_else(|| panic!("no avatar {key}"));
+    assert_eq!(opacity, 1.0, "{key} is drawn at full opacity");
+    assert!(
+        (rect[2] - crate::coins::ICON_SIZE).abs() < 0.6 && (rect[3] - crate::coins::ICON_SIZE).abs() < 0.6,
+        "{key} is a square icon slot: {rect:?}"
+    );
+}
+
+#[test]
+fn every_list_row_leads_with_the_coin_avatar() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "49856.41000000",
+        4.44,
+        1_800_000_000_000,
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    assert_avatar(&rt, "watchlist/icon/binance/BTCUSDT");
+
+    rt.update(|s: &mut crate::app::State, _| {
+        s.screen = crate::app::Screen::Markets;
+        s.seed_market(
+            Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"),
+            "1490.86000000",
+            3.59,
+            1_800_000_000_000,
+        );
+    });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_avatar(&rt, "markets/icon/binance/ETHUSDT");
+
+    rt.update(|s: &mut crate::app::State, _| {
+        s.open_search();
+        s.query = rune::TextEdit::new("SOL");
+        s.hits = vec![crate::model::SearchHit {
+            exchange: ExchangeId::Binance,
+            symbol: "SOLUSDT".into(),
+            base: "SOL".into(),
+            quote: "USDT".into(),
+        }];
+        s.search_phase = crate::app::SearchPhase::Ready;
+    });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_avatar(&rt, "search/icon/binance/SOLUSDT");
+}
 #[test]
 fn moving_over_the_plot_reads_one_candle_at_a_time() {
     crate::i18n::set_locale(0);

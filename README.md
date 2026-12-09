@@ -36,6 +36,7 @@ cargo test --offline live_apis_answer -- --ignored --nocapture   # 真实接口�
 - K 线弹框：自选或行情页点一行弹出，宽度 90vw、水平垂直居中。只显示五列数据（开/高/低/收/量和成交量）和蜡烛图，可切换日/周/月，每档取最近 60 根。Esc、关闭按钮退出。
 - 搜索：输入 `BTC`、`BTC/USDT`、`BTC-USDT` 或 `BTCUSDT`，结果按交易所分组，点右侧星号加入自选；行本身不添加，加完留在搜索页继续加。搜索入口在行情页右上角。
 - 删除：行数据块从右往左滑（触控或鼠标拖动）呼出删除按钮，点击删除；桌面也可右键。滑动状态复用 `rune-kit` 的 `SwipeState`。
+- 图标：自选、行情、搜索和 K 线弹框都显示币种图标。图标随程序内置（`assets/coin-icons/`，来源见其中的 `SOURCES.md`），按交易所的币种符号匹配，`1000PEPE` 这类倍数币回退到 `PEPE`；没有图标的币显示首字母圆标。不联网取图标。
 - 设置：跟随系统/中文/英文、跟随系统/浅色/深色、红涨绿跌/绿涨红跌、刷新间隔、交易所开关、清空自选。
 - 界面布局：顶栏高度、顶栏内容垂直位置、行高、底部栏高度、底部栏内容垂直位置；手机上还能调状态栏下方的顶部间距。滑杆、加减按钮随时生效并保存。
 - 缓存：`quotes.json` 保存上次价格，启动先显示旧值再刷新；`markets.json` 保存市值排名，6 小时内不再请求 CoinGecko。不保存任何敏感数据。
@@ -53,15 +54,19 @@ cargo test --offline live_apis_answer -- --ignored --nocapture   # 真实接口�
 ## 结构
 
 ```text
+build.rs            扫描 assets/coin-icons，生成内置图标表
 src/app.rs          State、Screen、搜索/刷新/K 线状态机、Latest 后台结果
 src/view.rs         根视图、桌面标题栏、搜索层、K 线层、清空确认层
 src/ui/             设计系统、标题栏/底部导航、自选、行情、搜索、设置、K 线弹框、图标
+src/coins.rs        币种图标：符号→内置 SVG/PNG、ImageCache 解码、首字母回退
 src/model.rs        Pair/Watched/Quote、价格/涨跌幅格式化、查询归一化
 src/exchanges/      Binance/OKX/CoinGecko 适配器、进程内合约缓存、HTTP 错误映射
 src/prefs.rs        偏好与行情缓存
 src/store.rs        数据目录、原子写
 src/i18n.rs         中英双列静态表；t!/tf! 在 const 中检查 key
 src/scenes/         无网络截图场景
+assets/coin-icons/  内置币种图标（<ticker>.svg|png）与来源说明
+scripts/            启动、刷新 Rune、抓取图标等平台脚本
 ```
 
 ## 已知取舍

@@ -95,6 +95,12 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         .opacity(if enabled { 1.0 } else { 0.45 })
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.open_chart(press.clone()))
+        .child(ui::coin_avatar(
+            s,
+            t,
+            format!("watchlist/icon/{key}"),
+            &watched.base,
+        ))
         .child(
             col()
                 .grow(1.0)

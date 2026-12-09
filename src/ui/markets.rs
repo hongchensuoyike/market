@@ -113,6 +113,12 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, index: usize, last: bo
                 .w(22.0)
                 .align(rune::Align::End),
         )
+        .child(ui::coin_avatar(
+            s,
+            t,
+            format!("markets/icon/{key}"),
+            &watched.base,
+        ))
         .child(
             col()
                 .grow(1.0)
