@@ -306,6 +306,11 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
         .touch_drag_axis(true)
         .claims_drag_axis(true)
         .drag_threshold(8.0)
+        // A hold is not a click: the pointer usually starts moving a moment before the
+        // one-second threshold, and the default 4 pt slop would cancel the hold for it.
+        // Horizontal travel still goes to the swipe once it claims the axis; vertical travel
+        // is nobody's gesture until this hold fires.
+        .click_slop(1_000.0)
         .on_drag_handler(drag_handler);
     if dragging {
         body = body.radius(12.0).clip_rounded(12.0).border(1.0, t.line_strong);
