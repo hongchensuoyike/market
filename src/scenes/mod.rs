@@ -1,8 +1,8 @@
 //! Offline fixtures for headless screenshots. No network, no real preferences, fixed time.
 
-use crate::app::{FeedState, SearchPhase, State};
+use crate::app::{ChartPhase, FeedState, SearchPhase, State};
 use crate::i18n;
-use crate::model::{ExchangeId, FetchError, SearchHit, Watched};
+use crate::model::{Candle, ExchangeId, FetchError, Interval, SearchHit, Watched};
 
 const NOW: i64 = 1_800_000_000_000;
 
@@ -18,6 +18,11 @@ pub const SCENES: &[Scene] = &[
     ("markets-loading", markets_loading),
     ("markets-error", markets_error),
     ("markets-zh", markets_zh),
+    ("chart", chart),
+    ("chart-markets", chart_markets),
+    ("chart-zh", chart_zh),
+    ("chart-loading", chart_loading),
+    ("chart-failed", chart_failed),
     ("search", search),
     ("search-empty", search_empty),
     ("search-loading", search_loading),
@@ -134,6 +139,74 @@ fn markets_error(s: &mut State) {
     s.scene_state();
     s.screen = crate::app::Screen::Markets;
     s.markets.phase = crate::app::MarketsPhase::Failed(FetchError::Timeout);
+}
+
+/// Sixty deterministic candles around `base`, oldest first: an offline series that still
+/// exercises both colours and a full price range.
+fn chart_candles(base: f32) -> Vec<Candle> {
+    (0..60)
+        .map(|i| {
+            let t = i as f32;
+            let open = base * (1.0 + (t * 0.23).sin() * 0.035) + t * 0.9;
+            let close = open * (1.0 + (t * 0.41 + 1.1).sin() * 0.012);
+            let high = open.max(close) * 1.006;
+            let low = open.min(close) * 0.994;
+            let volume = 1_500.0 + (t * 0.37).sin().abs() * 900.0;
+            Candle {
+                open: format!("{open:.2}"),
+                high: format!("{high:.2}"),
+                low: format!("{low:.2}"),
+                close: format!("{close:.2}"),
+                volume: format!("{volume:.4}"),
+            }
+        })
+        .collect()
+}
+
+fn btc() -> Watched {
+    Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT")
+}
+
+fn chart(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.seed_chart(btc(), Interval::Day, chart_candles(49_856.41));
+}
+
+fn chart_zh(s: &mut State) {
+    i18n::set_locale(1);
+    s.scene_state();
+    fill(s);
+    s.seed_chart(btc(), Interval::Week, chart_candles(49_856.41));
+}
+
+fn chart_markets(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    s.screen = crate::app::Screen::Markets;
+    fill_markets(s);
+    s.seed_chart(btc(), Interval::Month, chart_candles(49_856.41));
+}
+
+fn chart_loading(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.seed_chart(btc(), Interval::Day, Vec::new());
+    if let Some(chart) = &mut s.chart {
+        chart.phase = ChartPhase::Loading;
+    }
+}
+
+fn chart_failed(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.seed_chart(btc(), Interval::Day, Vec::new());
+    if let Some(chart) = &mut s.chart {
+        chart.phase = ChartPhase::Failed(FetchError::Timeout);
+    }
 }
 
 fn search(s: &mut State) {

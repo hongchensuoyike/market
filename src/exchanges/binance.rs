@@ -4,10 +4,13 @@ use serde::Deserialize;
 use ureq::Agent;
 
 use super::{get_json, FetchError};
-use crate::model::{quote_rank, rank_hit, row_key, ExchangeId, Quote, SearchHit, Watched};
+use crate::model::{
+    quote_rank, rank_hit, row_key, Candle, ExchangeId, Interval, Quote, SearchHit, Watched,
+};
 
 const EXCHANGE_INFO: &str = "https://api.binance.com/api/v3/exchangeInfo";
 const TICKER_24H: &str = "https://api.binance.com/api/v3/ticker/24hr";
+const KLINES: &str = "https://api.binance.com/api/v3/klines";
 
 #[derive(Clone, Debug)]
 pub struct Instrument {
@@ -103,6 +106,44 @@ impl Binance {
         }
         Ok(out)
     }
+
+    /// One K-line series, oldest candle first.
+    pub fn candles(
+        &self,
+        symbol: &str,
+        interval: Interval,
+        limit: usize,
+    ) -> Result<Vec<Candle>, FetchError> {
+        let limit = limit.to_string();
+        let rows: Vec<Vec<serde_json::Value>> = get_json(
+            &self.agent,
+            KLINES,
+            &[
+                ("symbol", symbol),
+                ("interval", interval.binance()),
+                ("limit", limit.as_str()),
+            ],
+        )?;
+        candles_from(rows)
+    }
+}
+
+fn candles_from(rows: Vec<Vec<serde_json::Value>>) -> Result<Vec<Candle>, FetchError> {
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        if row.len() < 6 {
+            return Err(FetchError::Parse);
+        }
+        let field = |at: usize| row[at].as_str().map(str::to_owned).ok_or(FetchError::Parse);
+        out.push(Candle {
+            open: field(1)?,
+            high: field(2)?,
+            low: field(3)?,
+            close: field(4)?,
+            volume: field(5)?,
+        });
+    }
+    Ok(out)
 }
 
 fn instruments_from(envelope: ExchangeInfo) -> Vec<Instrument> {
@@ -130,6 +171,13 @@ fn instruments_from(envelope: ExchangeInfo) -> Vec<Instrument> {
 pub(crate) fn parse_instruments(text: &str) -> Result<Vec<Instrument>, FetchError> {
     let envelope: ExchangeInfo = serde_json::from_str(text).map_err(|_| FetchError::Parse)?;
     Ok(instruments_from(envelope))
+}
+
+#[cfg(test)]
+pub(crate) fn parse_klines(text: &str) -> Result<Vec<Candle>, FetchError> {
+    let rows: Vec<Vec<serde_json::Value>> =
+        serde_json::from_str(text).map_err(|_| FetchError::Parse)?;
+    candles_from(rows)
 }
 
 fn decimals_for_tick(tick: &str) -> u8 {

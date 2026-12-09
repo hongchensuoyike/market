@@ -3,6 +3,7 @@
 //! The order comes from a cached CoinGecko page; every price comes from Binance's batch ticker
 //! for exactly these pairs.
 
+use rune::tok::motion;
 use rune::{El, GrowthSpec, col, row, text};
 
 use crate::app::{MarketsPhase, State};
@@ -93,14 +94,18 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, index: usize, last: bo
     let key = watched.key();
     let added = s.is_watched(&key);
     let press = watched.clone();
+    let chart_press = watched.clone();
     let content = row()
         .key(format!("markets/content/{key}"))
-        .role("listitem")
-        .label(watched.pair().display())
+        .role("button")
+        .label(crate::tf!("chart.view", &[("pair", &watched.pair().display())]))
+        .focusable(true)
         .w_full()
         .h(s.row_h())
         .gap(10.0)
         .center_y()
+        .motion(motion::SNAPPY)
+        .on_press(move |s: &mut State| s.open_chart(chart_press.clone()))
         .child(
             text(format!("{}", index + 1))
                 .font(ui::MICRO)

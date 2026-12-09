@@ -22,6 +22,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.search_open {
         layers.push(ui::search::sheet(s, &t));
     }
+    if s.chart.is_some() {
+        layers.push(ui::chart::sheet(s, &t));
+    }
     if s.clear_confirm {
         layers.push(clear_dialog(&t));
     }

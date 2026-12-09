@@ -82,13 +82,19 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         crate::model::ExchangeId::Binance => s.prefs.binance,
         crate::model::ExchangeId::Okx => s.prefs.okx,
     };
+    let press = watched.clone();
     let content = row()
         .key(format!("row/{key}"))
+        .role("button")
+        .label(crate::tf!("chart.view", &[("pair", &watched.pair().display())]))
+        .focusable(true)
         .w_full()
         .h(s.row_h())
         .gap(12.0)
         .center_y()
         .opacity(if enabled { 1.0 } else { 0.45 })
+        .motion(motion::SNAPPY)
+        .on_press(move |s: &mut State| s.open_chart(press.clone()))
         .child(
             col()
                 .grow(1.0)

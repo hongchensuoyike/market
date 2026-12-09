@@ -415,6 +415,18 @@ fn live_apis_answer() {
     let feed = registry.feed(&markets, &[ExchangeId::Binance]);
     assert!(feed.errors.is_empty(), "markets feed: {:?}", feed.errors);
     assert!(feed.quotes.len() + 2 >= markets.len(), "quotes: {}", feed.quotes.len());
+
+    // One daily series per exchange, oldest first.
+    let interval = crate::model::Interval::Day;
+    let binance = registry.candles(ExchangeId::Binance, "BTCUSDT", interval, 60);
+    let binance = binance.unwrap();
+    assert_eq!(binance.len(), 60, "binance candles");
+    let okx = registry.candles(ExchangeId::Okx, "BTC-USDT", interval, 60);
+    let okx = okx.unwrap();
+    assert!(!okx.is_empty(), "okx candles");
+    for candle in binance.iter().chain(okx.iter()) {
+        assert!(!candle.close.is_empty() && !candle.volume.is_empty());
+    }
 }
 
 #[test]
@@ -646,4 +658,246 @@ fn the_markets_rows_skip_coins_binance_does_not_trade_against_usdt() {
     let rows = crate::exchanges::rows_from_rank(&rank, &instruments, 10);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].symbol, "BTCUSDT");
+}
+
+#[test]
+fn volume_uses_one_compact_unit_and_keeps_small_values_exact() {
+    assert_eq!(crate::model::format_volume("1234.56780000"), "1.23K");
+    assert_eq!(crate::model::format_volume("2500000"), "2.50M");
+    assert_eq!(crate::model::format_volume("4100000000"), "4.10B");
+    assert_eq!(crate::model::format_volume("999.5"), "999.5");
+    assert_eq!(crate::model::format_volume("0.00001234000000"), "0.00001234");
+}
+
+#[test]
+fn binance_klines_keep_every_field_in_order() {
+    let json = r#"[
+      [1700000000000,"49856.41000000","50100.00000000","49500.00000000","50000.00000000","1234.56780000",1700086399999,"0",10,"0","0","0"],
+      [1700086400000,"50000.00000000","50500.00000000","49900.00000000","50100.00000000","900.00000000",1700172799999,"0",10,"0","0","0"]
+    ]"#;
+    let candles = crate::exchanges::binance::parse_klines(json).unwrap();
+    assert_eq!(candles.len(), 2);
+    assert_eq!(candles[0].open, "49856.41000000");
+    assert_eq!(candles[0].high, "50100.00000000");
+    assert_eq!(candles[0].low, "49500.00000000");
+    assert_eq!(candles[0].close, "50000.00000000");
+    assert_eq!(candles[0].volume, "1234.56780000");
+    assert_eq!(candles[1].close, "50100.00000000");
+}
+
+#[test]
+fn okx_candles_are_reordered_oldest_first() {
+    let json = r#"{"code":"0","data":[
+      ["1700086400000","50000","50500","49900","50100","900","0","0","1"],
+      ["1700000000000","48000","49000","47000","49800","800","0","0","1"]
+    ]}"#;
+    let candles = crate::exchanges::okx::parse_candles(json).unwrap();
+    assert_eq!(candles.len(), 2);
+    assert_eq!(candles[0].open, "48000");
+    assert_eq!(candles[1].close, "50100");
+}
+
+fn chart_fixture(candles: usize) -> Vec<crate::model::Candle> {
+    (0..candles)
+        .map(|i| {
+            let open = 48_000.0 + i as f32 * 20.0;
+            let close = open + if i % 2 == 0 { 30.0 } else { -30.0 };
+            crate::model::Candle {
+                open: format!("{open:.2}"),
+                high: format!("{:.2}", open.max(close) + 40.0),
+                low: format!("{:.2}", open.min(close) - 40.0),
+                close: format!("{close:.2}"),
+                volume: format!("{:.4}", 1_000.0 + i as f32 * 5.0),
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn tapping_a_watchlist_row_opens_the_chart_modal() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "49856.41000000",
+        4.44,
+        1_800_000_000_000,
+    );
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(24),
+    );
+    // Start closed: the tap has to open it.
+    state.chart = None;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    assert!(rt.presented("chart/panel").is_none());
+
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    let chart = rt.state.chart.as_ref().expect("the row opens the chart");
+    assert_eq!(chart.row.key(), "binance/BTCUSDT");
+    assert_eq!(chart.interval, crate::model::Interval::Day);
+    assert!(
+        rt.presented("chart/panel").is_some(),
+        "the panel is drawn over the list"
+    );
+    assert!(rt.state.swipe.open_row().is_none(), "a tap is not a swipe");
+}
+
+#[test]
+fn tapping_a_markets_row_opens_the_chart_modal_and_the_add_star_still_adds() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Markets;
+    state.seed_market(
+        Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"),
+        "1490.86000000",
+        3.59,
+        1_800_000_000_000,
+    );
+    state.markets.phase = crate::app::MarketsPhase::Ready;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (ax, ay) = rt.find("markets/add/binance/ETHUSDT").unwrap();
+    rt.pointer_down(ax, ay);
+    rt.pointer_up(ax, ay);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.watched.len(), 1, "the star adds");
+    assert!(rt.state.chart.is_none(), "the star does not open the chart");
+
+    let (x, y) = rt.find("markets/content/binance/ETHUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(
+        rt.state.chart.as_ref().map(|c| c.row.key()),
+        Some("binance/ETHUSDT".to_string())
+    );
+}
+
+#[test]
+fn the_chart_panel_is_ninety_percent_wide_and_centred() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(24),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [x, y, w, h] = rt.presented("chart/panel").unwrap().0;
+    assert!((w - 351.0).abs() < 0.5, "90% of the 390 pt phone: {w}");
+    assert!((x - (390.0 - w) / 2.0).abs() < 0.5, "centred horizontally: {x}");
+    // The phone column starts under the 32 pt titlebar: 32 + 844 / 2.
+    assert!(
+        (y + h / 2.0 - 454.0).abs() < 0.5,
+        "centred vertically: {y}+{h}/2"
+    );
+    assert!(rt.presented("chart/plot").is_some());
+    assert!(rt.presented("chart/interval/day").is_some());
+}
+
+#[test]
+fn picking_an_interval_switches_the_series() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(24),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("chart/interval/week").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    let chart = rt.state.chart.as_ref().unwrap();
+    assert_eq!(chart.interval, crate::model::Interval::Week);
+    assert_eq!(chart.phase, crate::app::ChartPhase::Loading);
+    assert!(chart.candles.is_empty(), "the old series is not shown under the new tab");
+    assert!(rt.presented("chart/data").is_some());
+}
+
+#[test]
+fn escape_and_the_close_button_close_the_chart() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Month,
+        chart_fixture(24),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.chart.is_none());
+
+    rt.update(|s: &mut crate::app::State, _| {
+        s.seed_chart(
+            Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+            crate::model::Interval::Month,
+            chart_fixture(24),
+        )
+    });
+    rt.frame(0.0);
+    rt.settle_all();
+    let (x, y) = rt.find("chart/close").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.chart.is_none());
 }

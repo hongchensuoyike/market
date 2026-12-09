@@ -4,10 +4,13 @@ use serde::Deserialize;
 use ureq::Agent;
 
 use super::{get_json, FetchError};
-use crate::model::{quote_rank, rank_hit, ExchangeId, Quote, SearchHit, Watched};
+use crate::model::{
+    quote_rank, rank_hit, Candle, ExchangeId, Interval, Quote, SearchHit, Watched,
+};
 
 const INSTRUMENTS: &str = "https://www.okx.com/api/v5/public/instruments?instType=SPOT";
 const TICKER: &str = "https://www.okx.com/api/v5/market/ticker";
+const CANDLES: &str = "https://www.okx.com/api/v5/market/candles";
 
 #[derive(Clone, Debug)]
 pub struct Instrument {
@@ -104,6 +107,47 @@ impl Okx {
         }
         Ok(out)
     }
+
+    /// One K-line series, oldest candle first. OKX answers newest first, so it is reversed.
+    pub fn candles(
+        &self,
+        symbol: &str,
+        interval: Interval,
+        limit: usize,
+    ) -> Result<Vec<Candle>, FetchError> {
+        let limit = limit.to_string();
+        let envelope: Envelope<Vec<String>> = get_json(
+            &self.agent,
+            CANDLES,
+            &[
+                ("instId", symbol),
+                ("bar", interval.okx()),
+                ("limit", limit.as_str()),
+            ],
+        )?;
+        candles_from(envelope)
+    }
+}
+
+fn candles_from(envelope: Envelope<Vec<String>>) -> Result<Vec<Candle>, FetchError> {
+    if envelope.code != "0" {
+        return Err(FetchError::Parse);
+    }
+    let mut out = Vec::with_capacity(envelope.data.len());
+    for row in envelope.data {
+        if row.len() < 6 {
+            return Err(FetchError::Parse);
+        }
+        out.push(Candle {
+            open: row[1].clone(),
+            high: row[2].clone(),
+            low: row[3].clone(),
+            close: row[4].clone(),
+            volume: row[5].clone(),
+        });
+    }
+    out.reverse();
+    Ok(out)
 }
 
 fn fetch_quote(agent: &Agent, symbol: &str, now: i64) -> Result<Option<Quote>, FetchError> {
@@ -150,6 +194,13 @@ fn instruments_from(envelope: Envelope<InstrumentRow>) -> Result<Vec<Instrument>
 pub(crate) fn parse_instruments(text: &str) -> Result<Vec<Instrument>, FetchError> {
     let envelope: Envelope<InstrumentRow> = serde_json::from_str(text).map_err(|_| FetchError::Parse)?;
     instruments_from(envelope)
+}
+
+#[cfg(test)]
+pub(crate) fn parse_candles(text: &str) -> Result<Vec<Candle>, FetchError> {
+    let envelope: Envelope<Vec<String>> =
+        serde_json::from_str(text).map_err(|_| FetchError::Parse)?;
+    candles_from(envelope)
 }
 
 fn decimals_for_tick(tick: &str) -> u8 {

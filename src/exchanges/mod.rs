@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use ureq::Agent;
 
-use crate::model::{ExchangeId, FetchError, Quote, SearchHit, Watched};
+use crate::model::{Candle, ExchangeId, FetchError, Interval, Quote, SearchHit, Watched};
 
 pub use binance::Binance;
 pub use coingecko::CoinGecko;
@@ -90,6 +90,20 @@ impl Registry {
             out.hits.truncate(30);
         }
         out
+    }
+
+    /// One K-line series for one pair and interval, oldest candle first.
+    pub fn candles(
+        &self,
+        exchange: ExchangeId,
+        symbol: &str,
+        interval: Interval,
+        limit: usize,
+    ) -> Result<Vec<Candle>, FetchError> {
+        match exchange {
+            ExchangeId::Binance => self.binance.candles(symbol, interval, limit),
+            ExchangeId::Okx => self.okx.candles(symbol, interval, limit),
+        }
     }
 
     pub fn feed(&self, rows: &[Watched], enabled: &[ExchangeId]) -> FeedOutcome {

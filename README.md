@@ -32,7 +32,8 @@ cargo test --offline live_apis_answer -- --ignored --nocapture   # 真实接口�
 ## 功能
 
 - 自选：币对、交易所、最新价、24h 涨跌幅；默认 10 秒刷新，可设 5/10/30/60 秒。
-- 行情：币安有 USDT 现货的市值前 100 个币，按 CoinGecko 市值排名从高到低；价格由币安一次批量接口刷新（权重 40，不是 100 次请求）。每行右侧的星号加入自选（已加入的显示实心星），行本身不可点。
+- 行情：币安有 USDT 现货的市值前 100 个币，按 CoinGecko 市值排名从高到低；价格由币安一次批量接口刷新（权重 40，不是 100 次请求）。每行右侧的星号加入自选（已加入的显示实心星）。
+- K 线弹框：自选或行情页点一行弹出，宽度 90vw、水平垂直居中。只显示五列数据（开/高/低/收/量和成交量）和蜡烛图，可切换日/周/月，每档取最近 60 根。Esc、关闭按钮退出。
 - 搜索：输入 `BTC`、`BTC/USDT`、`BTC-USDT` 或 `BTCUSDT`，结果按交易所分组，点右侧星号加入自选；行本身不添加，加完留在搜索页继续加。搜索入口在行情页右上角。
 - 删除：行数据块从右往左滑（触控或鼠标拖动）呼出删除按钮，点击删除；桌面也可右键。滑动状态复用 `rune-kit` 的 `SwipeState`。
 - 设置：跟随系统/中文/英文、跟随系统/浅色/深色、红涨绿跌/绿涨红跌、刷新间隔、交易所开关、清空自选。
@@ -42,8 +43,8 @@ cargo test --offline live_apis_answer -- --ignored --nocapture   # 真实接口�
 
 ## 数据与目录
 
-- Binance：`/api/v3/exchangeInfo` 搜币，`/api/v3/ticker/24hr?symbols=[...]` 批量报价（单次上限 100 个币）；行情页的 100 个币也走这一个请求。
-- OKX：`/api/v5/public/instruments?instType=SPOT` 搜币，`/api/v5/market/ticker?instId=...` 逐币报价。
+- Binance：`/api/v3/exchangeInfo` 搜币，`/api/v3/ticker/24hr?symbols=[...]` 批量报价（单次上限 100 个币）；行情页的 100 个币也走这一个请求；弹框的 K 线用 `/api/v3/klines?symbol=...&interval=1d|1w|1M&limit=60`。
+- OKX：`/api/v5/public/instruments?instType=SPOT` 搜币，`/api/v5/market/ticker?instId=...` 逐币报价，K 线用 `/api/v5/market/candles?instId=...&bar=1D|1W|1M&limit=60`（返回新到旧，解析时翻成旧到新）。
 - CoinGecko：`/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250` 只取市值排名，不取价格。匿名接口约 4–5 次/分钟就到限额，所以结果缓存 6 小时。
 - 只用公开接口；没有登录、下单、账户或密钥，也没有遥测。出站只访问
   `api.binance.com`、`www.okx.com` 和 `api.coingecko.com`（如果用了出站防火墙，需要放行本程序）。
@@ -52,9 +53,9 @@ cargo test --offline live_apis_answer -- --ignored --nocapture   # 真实接口�
 ## 结构
 
 ```text
-src/app.rs          State、Screen、搜索/刷新状态机、Latest 后台结果
-src/view.rs         根视图、桌面标题栏、搜索层、清空确认层
-src/ui/             设计系统、标题栏/底部导航、自选、行情、搜索、设置、图标
+src/app.rs          State、Screen、搜索/刷新/K 线状态机、Latest 后台结果
+src/view.rs         根视图、桌面标题栏、搜索层、K 线层、清空确认层
+src/ui/             设计系统、标题栏/底部导航、自选、行情、搜索、设置、K 线弹框、图标
 src/model.rs        Pair/Watched/Quote、价格/涨跌幅格式化、查询归一化
 src/exchanges/      Binance/OKX/CoinGecko 适配器、进程内合约缓存、HTTP 错误映射
 src/prefs.rs        偏好与行情缓存

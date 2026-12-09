@@ -10,7 +10,7 @@ use rune_kit::SwipeState;
 
 use crate::exchanges::{self, FeedOutcome, Registry, SearchOutcome};
 use crate::i18n;
-use crate::model::{ExchangeId, FetchError, Quote, SearchHit, Watched};
+use crate::model::{Candle, ExchangeId, FetchError, Interval, Quote, SearchHit, Watched};
 use crate::prefs::{self, Appearance, Prefs, UpDown, REFRESH_CHOICES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +39,38 @@ pub struct Markets {
     pub phase: MarketsPhase,
 }
 
+/// How many candles one K-line request asks for. Sixty bars is two months daily, about a
+/// year weekly and five years monthly, which fills the modal's plot without scrolling.
+pub const CHART_BARS: usize = 60;
+
+/// The K-line modal: one pair at one interval, showing the five candle fields.
+#[derive(Clone, Debug)]
+pub struct ChartState {
+    pub row: Watched,
+    pub interval: Interval,
+    pub phase: ChartPhase,
+    /// Oldest first, as the chart draws them.
+    pub candles: Vec<Candle>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChartPhase {
+    #[default]
+    Idle,
+    Loading,
+    Ready,
+    Failed(FetchError),
+}
+
+/// A finished candle request, tagged with what asked for it so a late answer for an older
+/// pair or interval is dropped instead of shown.
+#[derive(Clone, Debug)]
+pub struct ChartOutcome {
+    pub key: String,
+    pub interval: Interval,
+    pub result: Result<Vec<Candle>, FetchError>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SearchPhase {
     Idle,
@@ -64,6 +96,8 @@ pub struct State {
     pub feed: FeedState,
     pub markets: Markets,
     pub next_refresh: f64,
+    /// The K-line modal, open over either list page. `None` when it is closed.
+    pub chart: Option<ChartState>,
 
     pub search_open: bool,
     pub query: TextEdit,
@@ -86,6 +120,7 @@ pub struct State {
     feed_job: Latest<FeedOutcome>,
     market_rows_job: Latest<Result<Vec<Watched>, FetchError>>,
     market_feed_job: Latest<FeedOutcome>,
+    chart_job: Latest<ChartOutcome>,
 }
 
 impl Default for State {
@@ -106,6 +141,7 @@ impl Default for State {
             feed: FeedState::Idle,
             markets: Markets::default(),
             next_refresh: 0.0,
+            chart: None,
             search_open: false,
             query: TextEdit::new(""),
             last_query: String::new(),
@@ -121,6 +157,7 @@ impl Default for State {
             feed_job: Latest::default(),
             market_rows_job: Latest::default(),
             market_feed_job: Latest::default(),
+            chart_job: Latest::default(),
         }
     }
 }
@@ -130,7 +167,8 @@ impl State {
         self.search_job.set_waker(waker.clone());
         self.feed_job.set_waker(waker.clone());
         self.market_rows_job.set_waker(waker.clone());
-        self.market_feed_job.set_waker(waker);
+        self.market_feed_job.set_waker(waker.clone());
+        self.chart_job.set_waker(waker);
     }
 
     pub fn begin(&mut self, tx: &mut Tx) {
@@ -148,6 +186,7 @@ impl State {
         self.feed_job.cancel();
         self.market_rows_job.cancel();
         self.market_feed_job.cancel();
+        self.chart_job.cancel();
         if !self.is_scene {
             self.persist_now();
             let _ = prefs::save_quotes(&self.quotes);
@@ -178,9 +217,14 @@ impl State {
             self.apply_market_feed(outcome, clock, tx);
             changed = true;
         }
+        if let Some(outcome) = self.chart_job.take() {
+            changed |= self.apply_chart(outcome);
+        }
 
         let live = !self.is_scene;
-        let visible = live && !self.search_open;
+        // A modal over the page hides both lists, so the chart or the search sheet stops the
+        // refresh loop the same way an invisible tab does.
+        let visible = live && !self.search_open && self.chart.is_none();
         let (active, loading) = match self.screen {
             Screen::Watchlist => (
                 visible && !self.watched.is_empty(),
@@ -340,6 +384,83 @@ impl State {
         self.hits.clear();
         self.search_errors.clear();
         self.search_phase = SearchPhase::Idle;
+    }
+
+    /// Open the K-line modal on a row and ask for the daily series. Used by both list pages.
+    pub fn open_chart(&mut self, row: Watched) {
+        self.chart = Some(ChartState {
+            row,
+            interval: Interval::Day,
+            phase: ChartPhase::Loading,
+            candles: Vec::new(),
+        });
+        self.start_chart();
+    }
+
+    pub fn close_chart(&mut self) {
+        self.chart = None;
+        self.chart_job.cancel();
+    }
+
+    pub fn set_chart_interval(&mut self, index: usize) {
+        let interval = Interval::from_index(index);
+        let Some(chart) = &mut self.chart else {
+            return;
+        };
+        if chart.interval == interval {
+            return;
+        }
+        chart.interval = interval;
+        chart.candles.clear();
+        chart.phase = ChartPhase::Loading;
+        self.start_chart();
+    }
+
+    pub fn reload_chart(&mut self) {
+        let Some(chart) = &mut self.chart else {
+            return;
+        };
+        chart.phase = ChartPhase::Loading;
+        self.start_chart();
+    }
+
+    fn start_chart(&mut self) {
+        let Some(chart) = &self.chart else {
+            return;
+        };
+        // Scenes draw seeded candles; they never touch the network.
+        if self.is_scene {
+            return;
+        }
+        let key = chart.row.key();
+        let interval = chart.interval;
+        let row = chart.row.clone();
+        let registry = self.registry.clone();
+        self.chart_job.request((), move |_| ChartOutcome {
+            key,
+            interval,
+            result: registry.candles(row.exchange, &row.symbol, interval, CHART_BARS),
+        });
+    }
+
+    /// Land a candle request, but only when the modal is still on the pair and interval that
+    /// asked for it. Returns whether anything visible changed.
+    fn apply_chart(&mut self, outcome: ChartOutcome) -> bool {
+        let Some(chart) = &mut self.chart else {
+            return false;
+        };
+        if chart.row.key() != outcome.key || chart.interval != outcome.interval {
+            return false;
+        }
+        match outcome.result {
+            Ok(candles) if !candles.is_empty() => {
+                chart.candles = candles;
+                chart.phase = ChartPhase::Ready;
+            }
+            Ok(_) => chart.phase = ChartPhase::Failed(FetchError::Parse),
+            Err(error) => chart.phase = ChartPhase::Failed(error),
+        }
+        true
     }
 
     /// Seed a scene's query without making `tick` treat it as fresh typing.
@@ -596,6 +717,7 @@ impl State {
         self.quotes.clear();
         self.feed = FeedState::Idle;
         self.markets = Markets::default();
+        self.chart = None;
         self.search_open = false;
         self.query = TextEdit::new("");
         self.last_query.clear();
@@ -633,6 +755,16 @@ impl State {
             },
         );
         self.watched.push(row);
+    }
+
+    /// A scene's chart, already loaded: no request, no clock.
+    pub fn seed_chart(&mut self, row: Watched, interval: Interval, candles: Vec<Candle>) {
+        self.chart = Some(ChartState {
+            row,
+            interval,
+            phase: ChartPhase::Ready,
+            candles,
+        });
     }
 }
 

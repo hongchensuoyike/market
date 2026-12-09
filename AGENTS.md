@@ -49,9 +49,9 @@ dark).
 
 ```text
 src/app.rs       State, Screen, SearchPhase, FeedState, tick, Latest jobs, prefs actions
-src/view.rs      root column, desktop titlebar, search/clear layers, swipe context menu
+src/view.rs      root column, desktop titlebar, search/chart/clear layers, swipe context menu
 src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs/footer), watchlist, markets,
-                 search, settings
+                 chart (K-line modal), search, settings
 src/model.rs     Pair/Watched/Quote, price and percent formatting, query normalization
 src/exchanges/   Registry + Binance/OKX adapters, process-wide instrument caches
 src/prefs.rs     prefs.json and quotes.json
@@ -71,6 +71,10 @@ src/scenes/      deterministic offline fixtures
   ticker. Its prices are one `ticker/24hr?symbols=[...]` call for the whole page.
 - Adding is always an explicit add control on the row, never the row itself; the search sheet
   stays open after an add so several pairs can be added in a row.
+- Tapping a row opens the K-line modal for that row's own exchange and pair. It shows exactly
+  five candle fields (open, high, low, close, volume) for the newest candle and a candle plot;
+  day/week/month pick one 60-bar series at a time. Its header prices come from the exchange's
+  raw decimal strings like every other price.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through
   `f64`; only the 24h change may be `f64`.
 - One row is one `(exchange, native symbol)` pair. Do not deduplicate the same pair across

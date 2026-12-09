@@ -76,6 +76,68 @@ impl Watched {
     }
 }
 
+/// One chart interval. The K-line modal fetches exactly one series at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Interval {
+    Day,
+    Week,
+    Month,
+}
+
+impl Interval {
+    pub const ALL: [Interval; 3] = [Interval::Day, Interval::Week, Interval::Month];
+
+    pub fn index(self) -> usize {
+        match self {
+            Interval::Day => 0,
+            Interval::Week => 1,
+            Interval::Month => 2,
+        }
+    }
+
+    pub fn from_index(index: usize) -> Interval {
+        *Interval::ALL.get(index).unwrap_or(&Interval::Day)
+    }
+
+    /// A stable id for element keys and scene names.
+    pub fn id(self) -> &'static str {
+        match self {
+            Interval::Day => "day",
+            Interval::Week => "week",
+            Interval::Month => "month",
+        }
+    }
+
+    /// Binance's interval parameter.
+    pub fn binance(self) -> &'static str {
+        match self {
+            Interval::Day => "1d",
+            Interval::Week => "1w",
+            Interval::Month => "1M",
+        }
+    }
+
+    /// OKX's bar parameter.
+    pub fn okx(self) -> &'static str {
+        match self {
+            Interval::Day => "1D",
+            Interval::Week => "1W",
+            Interval::Month => "1M",
+        }
+    }
+}
+
+/// One candle, oldest first in a series. Every value is the exchange's raw decimal string;
+/// only the chart's geometry turns one into a coordinate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Candle {
+    pub open: String,
+    pub high: String,
+    pub low: String,
+    pub close: String,
+    pub volume: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Quote {
     pub last: String,
@@ -174,6 +236,26 @@ fn group_digits(digits: &str) -> String {
 
 pub fn format_pct(value: f64) -> String {
     format!("{value:+.2}%")
+}
+
+/// A candle's volume in one compact unit. Volume is not a price, so the quote's "keep every
+/// digit" rule does not apply here; a chart header reads 1.23M, not 1,234,567.89012345.
+pub fn format_volume(raw: &str) -> String {
+    let raw = raw.trim();
+    let Ok(value) = raw.parse::<f64>() else {
+        return raw.to_string();
+    };
+    if !value.is_finite() || value.abs() < 1_000.0 {
+        return format_price(raw);
+    }
+    let (scaled, unit) = if value.abs() >= 1_000_000_000.0 {
+        (value / 1_000_000_000.0, "B")
+    } else if value.abs() >= 1_000_000.0 {
+        (value / 1_000_000.0, "M")
+    } else {
+        (value / 1_000.0, "K")
+    };
+    format!("{scaled:.2}{unit}")
 }
 
 /// One query, normalized: `BTC/USDT`, `BTC-USDT` and `BTCUSDT` all arrive as a compact
