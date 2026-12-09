@@ -80,7 +80,7 @@ pub const ROW_H_MAX: i32 = 96;
 pub const DEFAULT_ROW_H: i32 = 65;
 pub const BOTTOM_BAR_H_MIN: i32 = 48;
 pub const BOTTOM_BAR_H_MAX: i32 = 88;
-pub const DEFAULT_BOTTOM_BAR_H: i32 = 60;
+pub const DEFAULT_BOTTOM_BAR_H: i32 = 65;
 pub const BOTTOM_CONTENT_Y_MIN: i32 = -16;
 pub const BOTTOM_CONTENT_Y_MAX: i32 = 16;
 /// Extra space below the phone's safe area and above the first header. Desktop windows
