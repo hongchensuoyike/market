@@ -15,6 +15,19 @@ $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("coin-icons-" + [guid]::NewG
 New-Item -ItemType Directory -Force $tmp | Out-Null
 $ProgressPreference = "SilentlyContinue"
 
+# A logo whose only ink is white disappears on the light theme, so it gets the same mark on
+# its opaque badge instead. Gradients count as colour; no paint attributes means "unknown".
+function Test-WhiteOnly($path) {
+    $paint = 0
+    foreach ($match in [regex]::Matches((Get-Content $path -Raw), '(?:fill|stroke|stop-color)="([^"]+)"')) {
+        $value = $match.Groups[1].Value.Trim().ToLowerInvariant()
+        if ($value -like 'url(*' -or $value -in @('none', 'currentcolor', 'transparent')) { continue }
+        $paint++
+        if ($value -notin @('#fff', '#ffffff', 'white')) { return $false }
+    }
+    return $paint -gt 0
+}
+
 function Save-Zip($url, $name) {
     $zip = Join-Path $tmp "$name.zip"
     Invoke-WebRequest -UseBasicParsing $url -OutFile $zip -TimeoutSec 300
@@ -33,12 +46,15 @@ try {
     # 2. Ticker-keyed SVG sets.
     $webRoot = Save-Zip "https://codeload.github.com/0xa3k5/web3icons/zip/refs/heads/main" "web3icons"
     $webDir = Join-Path $webRoot "packages/core/src/svgs/tokens/branded"
+    $bgDir = Join-Path $webRoot "packages/core/src/svgs/tokens/background"
     $spRoot = Save-Zip "https://codeload.github.com/spothq/cryptocurrency-icons/zip/refs/heads/$Ref" "spothq"
     $spDir = Join-Path $spRoot "svg/color"
     if (-not (Test-Path $spDir)) { $spDir = Join-Path $spRoot "svg/colour" }
 
     $web = @{}
     Get-ChildItem $webDir -Filter *.svg | ForEach-Object { $web[$_.BaseName.ToUpperInvariant()] = $_.FullName }
+    $bg = @{}
+    Get-ChildItem $bgDir -Filter *.svg | ForEach-Object { $bg[$_.BaseName.ToUpperInvariant()] = $_.FullName }
     $sp = @{}
     Get-ChildItem $spDir -Filter *.svg | ForEach-Object { $sp[$_.BaseName.ToUpperInvariant()] = $_.FullName }
 
@@ -87,7 +103,9 @@ try {
     foreach ($base in $bases) {
         $lower = $base.ToLowerInvariant()
         if ($web.ContainsKey($base)) {
-            Copy-Item $web[$base] (Join-Path $dest "$lower.svg") -Force
+            $source = $web[$base]
+            if ($bg.ContainsKey($base) -and (Test-WhiteOnly $source)) { $source = $bg[$base] }
+            Copy-Item $source (Join-Path $dest "$lower.svg") -Force
             $fromWeb++
             continue
         }
