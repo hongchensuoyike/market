@@ -14,6 +14,10 @@ pub const SCENES: &[Scene] = &[
     ("watchlist-error", error),
     ("watchlist-swipe", watchlist_swipe),
     ("watchlist-zh", watchlist_zh),
+    ("markets", markets),
+    ("markets-loading", markets_loading),
+    ("markets-error", markets_error),
+    ("markets-zh", markets_zh),
     ("search", search),
     ("search-empty", search_empty),
     ("search-loading", search_loading),
@@ -71,12 +75,75 @@ fn error(s: &mut State) {
     ]);
 }
 
+const MARKET_ROWS: &[(&str, &str, &str, f64)] = &[
+    ("BTCUSDT", "BTC", "50100.82000000", 5.62),
+    ("ETHUSDT", "ETH", "1490.86000000", 3.59),
+    ("BNBUSDT", "BNB", "455.31000000", 1.91),
+    ("XRPUSDT", "XRP", "0.81420000", 3.11),
+    ("SOLUSDT", "SOL", "62.02000000", 3.74),
+    ("TRXUSDT", "TRX", "0.27190000", 1.06),
+    ("DOGEUSDT", "DOGE", "0.08742000", 0.62),
+    ("USDCUSDT", "USDC", "0.99990000", 0.02),
+    ("ADAUSDT", "ADA", "0.13027000", 1.03),
+    ("LINKUSDT", "LINK", "7.44000000", 1.63),
+    ("BCHUSDT", "BCH", "187.18000000", -0.07),
+    ("AVAXUSDT", "AVAX", "5.76000000", 1.19),
+    ("SUIUSDT", "SUI", "0.59500000", 0.41),
+    ("LTCUSDT", "LTC", "35.67000000", 1.08),
+    ("DOTUSDT", "DOT", "0.53280000", 0.46),
+    ("UNIUSDT", "UNI", "3.90000000", 0.34),
+    ("PEPEUSDT", "PEPE", "0.00000366", -2.95),
+    ("SHIBUSDT", "SHIB", "0.00000331", 0.28),
+];
+
+fn fill_markets(s: &mut State) {
+    for (symbol, base, last, change) in MARKET_ROWS {
+        s.seed_market(
+            Watched::new(ExchangeId::Binance, *symbol, *base, "USDT"),
+            last,
+            *change,
+            NOW,
+        );
+    }
+    s.markets.phase = crate::app::MarketsPhase::Ready;
+    s.markets.feed = FeedState::Ready;
+}
+
+fn markets(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    s.screen = crate::app::Screen::Markets;
+    fill_markets(s);
+}
+
+fn markets_zh(s: &mut State) {
+    i18n::set_locale(1);
+    s.scene_state();
+    s.screen = crate::app::Screen::Markets;
+    fill_markets(s);
+}
+
+fn markets_loading(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    s.screen = crate::app::Screen::Markets;
+    s.markets.phase = crate::app::MarketsPhase::Loading;
+}
+
+fn markets_error(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    s.screen = crate::app::Screen::Markets;
+    s.markets.phase = crate::app::MarketsPhase::Failed(FetchError::Timeout);
+}
+
 fn search(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
     s.open_search();
     s.set_scene_query("BTC");
     s.search_phase = SearchPhase::Ready;
+    s.add(Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"));
     s.hits = vec![
         SearchHit { exchange: ExchangeId::Binance, symbol: "BTCUSDT".into(), base: "BTC".into(), quote: "USDT".into() },
         SearchHit { exchange: ExchangeId::Binance, symbol: "BTCUSDC".into(), base: "BTC".into(), quote: "USDC".into() },

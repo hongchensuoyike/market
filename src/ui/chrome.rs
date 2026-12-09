@@ -122,6 +122,21 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
         .child(nav_button(
             s,
             t,
+            "menu/markets",
+            Screen::Markets,
+            icons::trend(
+                metrics::MENU_ICON,
+                if s.screen == Screen::Markets {
+                    t.brand
+                } else {
+                    t.faint
+                },
+            ),
+            crate::t!("nav.markets"),
+        ))
+        .child(nav_button(
+            s,
+            t,
             "menu/settings",
             Screen::Settings,
             icons::settings(
@@ -174,6 +189,74 @@ fn nav_button(
                 .font(MICRO)
                 .color(if active { t.brand } else { t.faint }),
         )
+}
+
+/// The footer both list pages share: the last refresh time as a refresh button, and the
+/// exchange error with its retry.
+pub fn feed_footer(
+    t: &AppTheme,
+    prefix: &str,
+    updated: Option<String>,
+    loading: bool,
+    error: Option<String>,
+) -> El {
+    let left = if let Some(updated) = updated {
+        row()
+            .key(format!("{prefix}/updated"))
+            .role("button")
+            .label(updated.clone())
+            .focusable(true)
+            .h(26.0)
+            .px(4.0)
+            .center()
+            .radius(6.0)
+            .hover(t.surface_2)
+            .motion(motion::SNAPPY)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| s.refresh_now(tx))
+            .child(text(updated).font(CAPTION).color(t.faint))
+    } else if loading {
+        text(crate::t!("feed.loading"))
+            .font(CAPTION)
+            .color(t.faint)
+    } else {
+        el()
+    };
+
+    let mut bar = row()
+        .key(format!("{prefix}/footer"))
+        .w_full()
+        .h(32.0)
+        .px(metrics::PAD)
+        .pb(4.0)
+        .center_y()
+        .gap(8.0)
+        .child(left);
+    if let Some(error) = error {
+        bar = bar
+            .child(el().grow(1.0))
+            .child(text(error).font(CAPTION).color(t.danger).truncate())
+            .child(
+                row()
+                    .key(format!("{prefix}/retry"))
+                    .role("button")
+                    .label(crate::t!("feed.retry"))
+                    .focusable(true)
+                    .h(26.0)
+                    .px(8.0)
+                    .center()
+                    .radius(8.0)
+                    .fill(t.danger_soft)
+                    .hover(t.danger.alpha(0.22))
+                    .motion(motion::SNAPPY)
+                    .on_press(|s: &mut State, tx: &mut rune::Tx| s.refresh_now(tx))
+                    .child(
+                        text(crate::t!("feed.retry"))
+                            .font(CAPTION)
+                            .color(t.danger),
+                    ),
+            );
+    }
+    bar
 }
 
 pub fn screen(s: &State, t: &AppTheme, top: El, body: El, footer: Option<El>) -> El {

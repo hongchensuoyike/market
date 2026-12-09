@@ -1,0 +1,154 @@
+//! The markets tab: Binance's top coins by market cap, in rank order.
+//!
+//! The order comes from a cached CoinGecko page; every price comes from Binance's batch ticker
+//! for exactly these pairs.
+
+use rune::{El, GrowthSpec, col, row, text};
+
+use crate::app::{FeedState, MarketsPhase, State};
+use crate::model::{FetchError, Watched};
+use crate::theme::AppTheme;
+use crate::ui::{self, icons};
+
+pub fn markets(s: &State, t: &AppTheme) -> El {
+    let top = ui::page_header(
+        s,
+        t,
+        "markets/header",
+        crate::t!("markets.title"),
+        Some(ui::soft_icon(
+            t,
+            "markets/search",
+            crate::t!("markets.search"),
+            icons::search(17.0, t.text),
+            false,
+            |s: &mut State| s.open_search(),
+        )),
+    );
+
+    let body = if s.markets.rows.is_empty() {
+        match &s.markets.phase {
+            MarketsPhase::Failed(error) => failed(t, error),
+            _ => centered(t, crate::t!("feed.loading")),
+        }
+    } else {
+        ui::body(vec![list(s, t)])
+    };
+
+    let foot = (!s.markets.rows.is_empty()).then(|| {
+        ui::feed_footer(
+            t,
+            "markets",
+            s.markets_updated_text(),
+            matches!(s.markets.feed, FeedState::Loading),
+            s.markets_feed_error(),
+        )
+    });
+    ui::screen(s, t, top, body, foot)
+}
+
+fn centered(t: &AppTheme, label: &'static str) -> El {
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .center()
+        .child(text(label).font(ui::BODY).color(t.muted))
+}
+
+fn failed(t: &AppTheme, error: &FetchError) -> El {
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .center()
+        .gap(10.0)
+        .child(
+            text(crate::t!("markets.failed"))
+                .font(ui::HEADING)
+                .color(t.text),
+        )
+        .child(text(error.text()).font(ui::CAPTION).color(t.muted))
+        .child(
+            ui::secondary(
+                t,
+                crate::t!("feed.retry"),
+                "markets/reload",
+                |s: &mut State, tx: &mut rune::Tx| s.reload_markets(tx),
+            )
+            .w(160.0),
+        )
+}
+
+fn list(s: &State, t: &AppTheme) -> El {
+    let theme = *t;
+    col()
+        .key("markets/list")
+        .w_full()
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            s.markets.rows.len(),
+            s.row_h() + 1.0,
+            |s: &State, i| format!("markets/row/{}", s.markets.rows[i].key()).into(),
+            move |s: &State, i| {
+                let row = &s.markets.rows[i];
+                row_widget(s, &theme, &row, i, i + 1 == s.markets.rows.len())
+            },
+        )
+}
+
+fn row_widget(s: &State, t: &AppTheme, watched: &Watched, index: usize, last: bool) -> El {
+    let key = watched.key();
+    let added = s.is_watched(&key);
+    let press = watched.clone();
+    let content = row()
+        .key(format!("markets/content/{key}"))
+        .role("listitem")
+        .label(watched.pair().display())
+        .w_full()
+        .h(s.row_h())
+        .gap(10.0)
+        .center_y()
+        .child(
+            text(format!("{}", index + 1))
+                .font(ui::MICRO)
+                .color(t.faint)
+                .w(22.0)
+                .align(rune::Align::End),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    text(watched.pair().display())
+                        .font(ui::HEADING)
+                        .color(t.text)
+                        .truncate(),
+                )
+                .child(
+                    text(watched.exchange.name())
+                        .font(ui::CAPTION)
+                        .color(t.faint)
+                        .truncate(),
+                ),
+        )
+        .child(ui::quote_cell(
+            t,
+            s.markets.quotes.get(&key),
+            s.up_color(),
+        ))
+        .child(ui::add_button(
+            t,
+            format!("markets/add/{key}"),
+            added,
+            move |s: &mut State| s.add(press.clone()),
+        ));
+
+    let mut block = col().key(format!("markets/block/{key}")).w_full().child(content);
+    if !last {
+        block = block.child(ui::divider(t));
+    }
+    block
+}

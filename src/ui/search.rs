@@ -83,7 +83,7 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
                     .color(t.muted),
                 )
                 .child(
-                    ui::secondary(t, crate::t!("common.retry"), "search/retry", |s: &mut State| {
+                    ui::secondary(t, crate::t!("common.retry"), "search/retry", |s: &mut State, _| {
                         s.query_changed()
                     })
                     .w(160.0),
@@ -134,7 +134,7 @@ fn results(s: &State, t: &AppTheme) -> El {
     for (exchange, error) in &s.search_errors {
         items.push(
             text(crate::tf!(
-                "watchlist.exchange_error",
+                "feed.exchange_error",
                 &[("exchange", &exchange.name()), ("reason", &error.text())]
             ))
             .font(ui::CAPTION)
@@ -160,27 +160,24 @@ fn results(s: &State, t: &AppTheme) -> El {
         )
 }
 
+/// A result is a row plus a trailing add button: tapping the row never adds by itself, so a
+/// mis-tap can't change the watchlist.
 fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
     let added = s.is_added(hit);
-    let hit = hit.clone();
-    let press_hit = hit.clone();
+    let press = hit.clone();
     let key = format!("search/hit/{}", hit.key());
     row()
         .key(key)
-        .role("button")
+        .role("listitem")
         .label(hit.pair().display())
-        .focusable(!added)
         .w_full()
         .h(54.0)
         .px(14.0)
         .gap(10.0)
         .center_y()
         .radius(12.0)
-        .fill(if added { t.surface_2 } else { t.surface })
+        .fill(t.surface)
         .border(1.0, t.line)
-        .hover(t.surface_2)
-        .motion(rune::tok::motion::SNAPPY)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.add_hit(press_hit.clone(), tx))
         .child(
             col()
                 .grow(1.0)
@@ -198,13 +195,12 @@ fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
                         .color(t.faint),
                 ),
         )
-        .child(if added {
-            text(crate::t!("search.added"))
-                .font(ui::CAPTION)
-                .color(t.faint)
-        } else {
-            icons::chevron(16.0, t.faint)
-        })
+        .child(ui::add_button(
+            t,
+            format!("search/add/{}", hit.key()),
+            added,
+            move |s: &mut State| s.add_hit(press.clone()),
+        ))
 }
 
 fn clear_button(t: &AppTheme) -> El {

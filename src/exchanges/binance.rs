@@ -38,7 +38,7 @@ impl Binance {
         if let Some(cached) = self.cache.lock().ok().and_then(|cache| cache.clone()) {
             return Ok(cached);
         }
-        let envelope: ExchangeInfo = get_json(&self.agent, EXCHANGE_INFO, None)?;
+        let envelope: ExchangeInfo = get_json(&self.agent, EXCHANGE_INFO, &[])?;
         let out = instruments_from(envelope);
         if let Ok(mut cache) = self.cache.lock() {
             *cache = Some(out.clone());
@@ -85,7 +85,7 @@ impl Binance {
             return Ok(Vec::new());
         }
         let json = serde_json::to_string(&symbols).map_err(|_| FetchError::Parse)?;
-        let tickers: Vec<Ticker> = get_json(&self.agent, TICKER_24H, Some(("symbols", &json)))?;
+        let tickers: Vec<Ticker> = get_json(&self.agent, TICKER_24H, &[("symbols", &json)])?;
         let now = crate::model::now_ms();
         let mut out = Vec::new();
         for ticker in tickers {

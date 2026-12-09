@@ -108,7 +108,7 @@ fn okx_metadata_keeps_live_symbols_and_tick_decimals() {
     assert_eq!(list[0].decimals, 1);
 }
 #[test]
-fn the_bottom_tabs_switch_screens() {
+fn the_bottom_tabs_switch_screens_in_a_fixed_order() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
@@ -121,23 +121,30 @@ fn the_bottom_tabs_switch_screens() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let (x, y) = rt.find("menu/settings").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_eq!(rt.state.screen, crate::app::Screen::Settings);
+    let (watch_x, _) = rt.find("menu/watchlist").unwrap();
+    let (markets_x, _) = rt.find("menu/markets").unwrap();
+    let (settings_x, _) = rt.find("menu/settings").unwrap();
+    assert!(
+        watch_x < markets_x && markets_x < settings_x,
+        "markets sits between watchlist and settings: {watch_x}, {markets_x}, {settings_x}"
+    );
 
-    let (x, y) = rt.find("menu/watchlist").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
+    for (key, screen) in [
+        ("menu/markets", crate::app::Screen::Markets),
+        ("menu/settings", crate::app::Screen::Settings),
+        ("menu/watchlist", crate::app::Screen::Watchlist),
+    ] {
+        let (x, y) = rt.find(key).unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.settle_all();
+        assert_eq!(rt.state.screen, screen);
+    }
 }
 
 #[test]
-fn tapping_a_search_hit_adds_it_to_the_watchlist() {
+fn adding_from_search_keeps_the_sheet_open() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
@@ -159,15 +166,31 @@ fn tapping_a_search_hit_adds_it_to_the_watchlist() {
     rt.frame(0.0);
     rt.settle_all();
 
+    // The row itself is inert: a mis-tap must not change the watchlist.
     let (x, y) = rt.find("search/hit/binance/BTCUSDT").unwrap();
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
+    assert!(rt.state.watched.is_empty());
 
-    assert!(!rt.state.search_open);
+    let (x, y) = rt.find("search/add/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    assert!(rt.state.search_open, "the sheet stays open to add more");
     assert_eq!(rt.state.watched.len(), 1);
     assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT");
+
+    // A second press on the same row changes nothing.
+    let (x, y) = rt.find("search/add/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.watched.len(), 1);
 }
 
 #[test]
@@ -386,6 +409,12 @@ fn live_apis_answer() {
     for (_, quote) in feed.quotes {
         assert!(!quote.last.is_empty());
     }
+    let markets = registry.market_rows().unwrap();
+    assert!(markets.len() >= 80, "markets: {}", markets.len());
+    assert!(markets.iter().all(|row| row.exchange == ExchangeId::Binance));
+    let feed = registry.feed(&markets, &[ExchangeId::Binance]);
+    assert!(feed.errors.is_empty(), "markets feed: {:?}", feed.errors);
+    assert!(feed.quotes.len() + 2 >= markets.len(), "quotes: {}", feed.quotes.len());
 }
 
 #[test]
@@ -505,4 +534,116 @@ fn layout_values_clamp_to_their_range() {
     assert_eq!(state.prefs.row_h, crate::prefs::ROW_H_MIN);
     state.set_phone_top_pad(9999);
     assert_eq!(state.prefs.phone_top_pad, crate::prefs::PHONE_TOP_PAD_MAX);
+}
+
+#[test]
+fn the_markets_page_lists_ranked_pairs_and_adds_from_the_row() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Markets;
+    state.seed_market(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "50100.82000000",
+        5.62,
+        1_800_000_000_000,
+    );
+    state.seed_market(
+        Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"),
+        "1490.86000000",
+        3.59,
+        1_800_000_000_000,
+    );
+    state.markets.phase = crate::app::MarketsPhase::Ready;
+    state.markets.feed = crate::app::FeedState::Ready;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let btc_y = rt.presented("markets/row/binance/BTCUSDT").unwrap().0[1];
+    let eth_y = rt.presented("markets/row/binance/ETHUSDT").unwrap().0[1];
+    assert!(btc_y < eth_y, "rank order is top to bottom: {btc_y} < {eth_y}");
+
+    let (x, y) = rt.find("markets/add/binance/ETHUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    assert_eq!(rt.state.screen, crate::app::Screen::Markets);
+    assert_eq!(rt.state.watched.len(), 1);
+    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
+}
+
+#[test]
+fn the_markets_page_opens_the_search_sheet() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Markets;
+    state.seed_market(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "50100.82000000",
+        5.62,
+        1_800_000_000_000,
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("markets/search").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.search_open);
+    assert!(rt.presented("search/sheet").is_some());
+}
+
+#[test]
+fn the_ranking_keeps_market_cap_order_and_one_row_per_ticker() {
+    let json = r#"[
+      {"symbol":"eth","market_cap_rank":2},
+      {"symbol":"btc","market_cap_rank":1},
+      {"symbol":"wbtc","market_cap_rank":99},
+      {"symbol":"BTC","market_cap_rank":100}
+    ]"#;
+    let rank = crate::exchanges::coingecko::parse_rank(json).unwrap();
+    assert_eq!(rank, vec!["BTC", "ETH", "WBTC"]);
+}
+
+#[test]
+fn the_markets_rows_skip_coins_binance_does_not_trade_against_usdt() {
+    use crate::exchanges::binance::Instrument;
+    let rank: Vec<String> = ["USDT", "BTC", "NOPE", "ETH"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let instruments = vec![
+        Instrument {
+            symbol: "BTCUSDT".into(),
+            base: "BTC".into(),
+            quote: "USDT".into(),
+            decimals: 2,
+        },
+        Instrument {
+            symbol: "ETHBTC".into(),
+            base: "ETH".into(),
+            quote: "BTC".into(),
+            decimals: 8,
+        },
+    ];
+    let rows = crate::exchanges::rows_from_rank(&rank, &instruments, 10);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].symbol, "BTCUSDT");
 }

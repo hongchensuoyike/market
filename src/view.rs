@@ -14,6 +14,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let titlebar = !s.mobile && has_titlebar(cx);
     let screen = match s.screen {
         Screen::Watchlist => ui::watchlist::watchlist(s, &t),
+        Screen::Markets => ui::markets::markets(s, &t),
         Screen::Settings => ui::settings::settings(s, &t, !titlebar),
     };
 

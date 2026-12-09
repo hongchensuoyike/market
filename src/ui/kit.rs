@@ -3,7 +3,9 @@
 use rune::tok::motion;
 use rune::{Align, El, TextCase, TextStyle, col, el, row, text};
 
-use crate::theme::{AppTheme, lighten, metrics};
+use crate::model::{Quote, format_pct, format_price};
+use crate::theme::{AppTheme, change_colors, lighten, metrics};
+use crate::ui::icons;
 
 pub const TITLE: TextStyle = TextStyle::new(21.0, 650.0);
 pub const HEADING: TextStyle = TextStyle::new(16.0, 600.0);
@@ -58,7 +60,7 @@ pub fn body(children: impl IntoIterator<Item = El>) -> El {
 
 pub fn primary<F>(t: &AppTheme, label: impl Into<String>, key: &str, on: F) -> El
 where
-    F: Fn(&mut crate::app::State) + 'static,
+    F: Fn(&mut crate::app::State, &mut rune::Tx) + 'static,
 {
     let label = label.into();
     row()
@@ -84,7 +86,7 @@ where
 
 pub fn secondary<F>(t: &AppTheme, label: impl Into<String>, key: &str, on: F) -> El
 where
-    F: Fn(&mut crate::app::State) + 'static,
+    F: Fn(&mut crate::app::State, &mut rune::Tx) + 'static,
 {
     let label = label.into();
     row()
@@ -103,6 +105,67 @@ where
         .motion(motion::SNAPPY)
         .on_press(on)
         .child(text(label).font(LABEL).color(t.text))
+}
+
+/// The trailing control both list pages use: "+" until the pair is watched, then a disabled
+/// check. Tapping the row itself never adds anything.
+pub fn add_button<F>(t: &AppTheme, key: impl Into<String>, added: bool, on: F) -> El
+where
+    F: Fn(&mut crate::app::State) + 'static,
+{
+    let button = row()
+        .key(key)
+        .role("button")
+        .size(30.0, 30.0)
+        .radius(10.0)
+        .center();
+    if added {
+        button
+            .label(crate::t!("search.added"))
+            .focusable(false)
+            .fill(t.surface_2)
+            .border(1.0, t.line)
+            .child(icons::check(14.0, t.faint))
+    } else {
+        button
+            .label(crate::t!("search.add"))
+            .focusable(true)
+            .fill(t.brand_soft)
+            .border(1.0, t.brand.alpha(0.35))
+            .hover(t.brand.alpha(0.24))
+            .press(t.brand.alpha(0.30))
+            .motion(motion::SNAPPY)
+            .on_press(on)
+            .child(icons::plus(15.0, t.brand))
+    }
+}
+
+/// The price and 24h change a row shows on the right. No quote yet is two dashes, not a
+/// zero.
+pub fn quote_cell(t: &AppTheme, quote: Option<&Quote>, red_up: bool) -> El {
+    let Some(quote) = quote else {
+        return col()
+            .items_end()
+            .gap(3.0)
+            .child(text("—").font(PRICE).color(t.faint))
+            .child(text("—").font(CAPTION).color(t.faint));
+    };
+    let (up_color, down_color) = change_colors(t, red_up);
+    let (color, label) = match quote.change_pct {
+        Some(change) if change > 0.0 => (up_color, format_pct(change)),
+        Some(change) if change < 0.0 => (down_color, format_pct(change)),
+        Some(change) => (t.muted, format_pct(change)),
+        None => (t.faint, "—".to_string()),
+    };
+    col()
+        .items_end()
+        .gap(3.0)
+        .child(
+            text(format_price(&quote.last))
+                .font(PRICE)
+                .color(t.text),
+        )
+        .child(text(label).font(CAPTION).color(color))
 }
 
 pub fn soft_icon<F>(

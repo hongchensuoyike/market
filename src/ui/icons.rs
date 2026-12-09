@@ -22,11 +22,6 @@ fn glyph(mark: &'static Icon, size: f32, color: Color) -> El {
         .role("presentation")
 }
 
-const CHEVRON: Icon = mark!("chevron-right", r#"<path d="M9 5.25 15 12l-6 6.75"/>"#);
-pub fn chevron(size: f32, color: Color) -> El {
-    glyph(&CHEVRON, size, color)
-}
-
 pub const SEARCH: Icon = mark!(
     "search",
     r#"<circle cx="10.7" cy="10.7" r="6.4"/><path d="M15.4 15.4 20 20"/>"#
@@ -49,6 +44,24 @@ const WATCH: Icon = mark!(
 );
 pub fn watch(size: f32, color: Color) -> El {
     glyph(&WATCH, size, color)
+}
+
+const TREND: Icon = mark!(
+    "trend",
+    r#"<path d="M3.6 16.6 9.1 10.9l3.6 3.4 7.7-8.1"/><path d="M15.7 6.2h4.7v4.7"/>"#
+);
+pub fn trend(size: f32, color: Color) -> El {
+    glyph(&TREND, size, color)
+}
+
+const PLUS: Icon = mark!("plus", r#"<path d="M12 5.6v12.8M5.6 12h12.8" stroke-width="2"/>"#);
+pub fn plus(size: f32, color: Color) -> El {
+    glyph(&PLUS, size, color)
+}
+
+const CHECK: Icon = mark!("check", r#"<path d="M5.4 12.5 9.9 17 18.6 6.9" stroke-width="2"/>"#);
+pub fn check(size: f32, color: Color) -> El {
+    glyph(&CHECK, size, color)
 }
 
 pub const TRASH_ICON: Icon = mark!(

@@ -2,8 +2,9 @@
 
 A personal, read-only crypto market viewer built with Rune (Rust GPU UI). It is a 390 × 844
 phone-shaped column on desktop, a full screen on a phone, and a fixed-width column on a tablet.
-Two tabs: Watchlist and Settings. Public Binance/OKX spot endpoints only; no accounts, API keys,
-trading or secrets.
+Three tabs: Watchlist, Markets and Settings. Prices come from the public Binance/OKX spot
+endpoints; the only other source is CoinGecko's public market-cap page, used for the markets
+tab's order and nothing else. No accounts, API keys, trading or secrets.
 
 The framework is the sibling checkout `../rune` (upstream `dev`). Treat its source and examples
 as the documentation for this app; do not edit the Rune checkout for app work. `README.md` says
@@ -49,7 +50,8 @@ dark).
 ```text
 src/app.rs       State, Screen, SearchPhase, FeedState, tick, Latest jobs, prefs actions
 src/view.rs      root column, desktop titlebar, search/clear layers, swipe context menu
-src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs), watchlist, search, settings
+src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs/footer), watchlist, markets,
+                 search, settings
 src/model.rs     Pair/Watched/Quote, price and percent formatting, query normalization
 src/exchanges/   Registry + Binance/OKX adapters, process-wide instrument caches
 src/prefs.rs     prefs.json and quotes.json
@@ -62,8 +64,13 @@ src/scenes/      deterministic offline fixtures
 
 - `view` is pure: no file I/O, clock reads, network, locks, sleeps or logging. Handlers call
   `State` methods; background work returns through `rune::Latest` and `poll`.
-- The refresh loop runs only while the Watchlist tab is visible, the search sheet is closed and
-  the list is non-empty. A hidden tab arms no timers.
+- The refresh loop runs only while the Watchlist or Markets tab is visible, the search sheet is
+  closed and the visible list is non-empty. A hidden tab arms no timers, and Settings arms none.
+- The markets tab never ranks by itself: the order is CoinGecko's cached market-cap page
+  (`markets.json`, six-hour TTL), resolved against Binance's `TRADING` USDT pairs by exact
+  ticker. Its prices are one `ticker/24hr?symbols=[...]` call for the whole page.
+- Adding is always an explicit add control on the row, never the row itself; the search sheet
+  stays open after an add so several pairs can be added in a row.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through
   `f64`; only the 24h change may be `f64`.
 - One row is one `(exchange, native symbol)` pair. Do not deduplicate the same pair across

@@ -1,4 +1,4 @@
-//! One state machine for the two tabs, the search sheet and the refresh loop.
+//! One state machine for the three tabs, the search sheet and the refresh loop.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -18,7 +18,28 @@ use crate::prefs::{self, Appearance, Prefs, UpDown, REFRESH_CHOICES};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Watchlist,
+    Markets,
     Settings,
+}
+
+/// Loading the market-cap ranking and resolving it against Binance's contract list.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum MarketsPhase {
+    #[default]
+    Idle,
+    Loading,
+    Ready,
+    Failed(FetchError),
+}
+
+/// The markets tab: the ranked rows and the quotes for exactly those pairs.
+#[derive(Clone, Debug, Default)]
+pub struct Markets {
+    pub rows: Vec<Watched>,
+    pub quotes: BTreeMap<String, Quote>,
+    pub feed: FeedState,
+    pub phase: MarketsPhase,
+    pub last_refresh_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,8 +50,9 @@ pub enum SearchPhase {
     Failed,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum FeedState {
+    #[default]
     Idle,
     Loading,
     Ready,
@@ -43,6 +65,7 @@ pub struct State {
     pub watched: Vec<Watched>,
     pub quotes: BTreeMap<String, Quote>,
     pub feed: FeedState,
+    pub markets: Markets,
     pub now: i64,
     pub next_refresh: f64,
     pub last_refresh_at: Option<i64>,
@@ -66,6 +89,8 @@ pub struct State {
     registry: Arc<Registry>,
     search_job: Latest<SearchOutcome>,
     feed_job: Latest<FeedOutcome>,
+    market_rows_job: Latest<Result<Vec<Watched>, FetchError>>,
+    market_feed_job: Latest<FeedOutcome>,
 }
 
 impl Default for State {
@@ -85,6 +110,7 @@ impl Default for State {
             prefs,
             quotes,
             feed: FeedState::Idle,
+            markets: Markets::default(),
             now: now_ms(),
             next_refresh: 0.0,
             last_refresh_at,
@@ -101,6 +127,8 @@ impl Default for State {
             registry: exchanges::shared(),
             search_job: Latest::default().debounce(Duration::from_millis(250)),
             feed_job: Latest::default(),
+            market_rows_job: Latest::default(),
+            market_feed_job: Latest::default(),
         }
     }
 }
@@ -108,7 +136,9 @@ impl Default for State {
 impl State {
     pub fn set_wakers(&mut self, waker: rune::Waker) {
         self.search_job.set_waker(waker.clone());
-        self.feed_job.set_waker(waker);
+        self.feed_job.set_waker(waker.clone());
+        self.market_rows_job.set_waker(waker.clone());
+        self.market_feed_job.set_waker(waker);
     }
 
     pub fn begin(&mut self, tx: &mut Tx) {
@@ -124,6 +154,8 @@ impl State {
     pub fn close(&mut self) {
         self.search_job.cancel();
         self.feed_job.cancel();
+        self.market_rows_job.cancel();
+        self.market_feed_job.cancel();
         if !self.is_scene {
             self.persist_now();
             let _ = prefs::save_quotes(&self.quotes);
@@ -143,19 +175,39 @@ impl State {
             self.apply_search(outcome);
             changed = true;
         }
+        if let Some(outcome) = self.market_rows_job.take() {
+            self.apply_market_rows(outcome, tx);
+            changed = true;
+        }
         if let Some(outcome) = self.feed_job.take() {
             self.apply_feed(outcome, clock, tx);
             changed = true;
         }
+        if let Some(outcome) = self.market_feed_job.take() {
+            self.apply_market_feed(outcome, clock, tx);
+            changed = true;
+        }
 
         let live = !self.is_scene;
-        let active = live
-            && self.screen == Screen::Watchlist
-            && !self.search_open
-            && !self.watched.is_empty();
-        if active && !matches!(self.feed, FeedState::Loading) {
+        let visible = live && !self.search_open;
+        let (active, loading) = match self.screen {
+            Screen::Watchlist => (
+                visible && !self.watched.is_empty(),
+                matches!(self.feed, FeedState::Loading),
+            ),
+            Screen::Markets => (
+                visible && !self.markets.rows.is_empty(),
+                matches!(self.markets.feed, FeedState::Loading),
+            ),
+            Screen::Settings => (false, false),
+        };
+        if active && !loading {
             if clock >= self.next_refresh {
-                self.start_feed(clock, tx);
+                if self.screen == Screen::Markets {
+                    self.start_market_feed(clock, tx);
+                } else {
+                    self.start_feed(clock, tx);
+                }
                 changed = true;
             } else {
                 tx.wake_at(self.next_refresh);
@@ -195,6 +247,54 @@ impl State {
         tx.wake_at(self.next_refresh);
     }
 
+    /// Resolve the cached ranking into Binance pairs, then quote them straight away.
+    fn apply_market_rows(&mut self, outcome: Result<Vec<Watched>, FetchError>, tx: &mut Tx) {
+        match outcome {
+            Ok(rows) => {
+                self.markets.rows = rows;
+                self.markets.phase = MarketsPhase::Ready;
+                self.markets.feed = FeedState::Idle;
+                self.markets
+                    .quotes
+                    .retain(|key, _| self.markets.rows.iter().any(|row| row.key() == *key));
+                self.next_refresh = 0.0;
+                tx.request_poll();
+            }
+            Err(error) => {
+                self.markets.phase = MarketsPhase::Failed(error);
+                self.markets.feed = FeedState::Idle;
+            }
+        }
+    }
+
+    /// The markets page is Binance-only by definition, so it asks Binance even when the
+    /// watchlist's exchange switch has it off.
+    fn start_market_feed(&mut self, clock: f64, tx: &mut Tx) {
+        let rows = self.markets.rows.clone();
+        let registry = self.registry.clone();
+        self.markets.feed = FeedState::Loading;
+        self.market_feed_job
+            .request(rows, move |rows| registry.feed(&rows, &[ExchangeId::Binance]));
+        self.next_refresh = clock + self.prefs.refresh_secs as f64;
+        tx.wake_at(self.next_refresh);
+    }
+
+    fn apply_market_feed(&mut self, outcome: FeedOutcome, clock: f64, tx: &mut Tx) {
+        for (key, quote) in outcome.quotes {
+            self.markets.quotes.insert(key, quote);
+        }
+        self.markets.last_refresh_at = Some(now_ms());
+        let interval = self.prefs.refresh_secs as f64;
+        if outcome.errors.is_empty() {
+            self.markets.feed = FeedState::Ready;
+            self.next_refresh = clock + interval;
+        } else {
+            self.next_refresh = clock + (interval * 2.0).min(60.0);
+            self.markets.feed = FeedState::Partial(outcome.errors);
+        }
+        tx.wake_at(self.next_refresh);
+    }
+
     pub fn refresh_now(&mut self, tx: &mut Tx) {
         self.next_refresh = 0.0;
         tx.request_poll();
@@ -205,10 +305,34 @@ impl State {
             return;
         }
         self.screen = screen;
-        if screen == Screen::Watchlist {
-            self.next_refresh = 0.0;
+        match screen {
+            Screen::Watchlist => {
+                self.next_refresh = 0.0;
+                tx.request_poll();
+            }
+            Screen::Markets => self.reload_markets(tx),
+            Screen::Settings => {}
+        }
+    }
+
+    /// Entering the markets tab: keep the ranking if it already resolved, otherwise ask for it.
+    pub fn reload_markets(&mut self, tx: &mut Tx) {
+        self.next_refresh = 0.0;
+        if self.markets.rows.is_empty() {
+            self.load_market_rows(tx);
+        } else {
             tx.request_poll();
         }
+    }
+
+    fn load_market_rows(&mut self, tx: &mut Tx) {
+        if self.is_scene || matches!(self.markets.phase, MarketsPhase::Loading) {
+            return;
+        }
+        self.markets.phase = MarketsPhase::Loading;
+        let registry = self.registry.clone();
+        self.market_rows_job.request((), move |_| registry.market_rows());
+        tx.request_poll();
     }
 
     pub fn open_search(&mut self) {
@@ -268,27 +392,28 @@ impl State {
         };
     }
 
-    pub fn add_hit(&mut self, hit: SearchHit, tx: &mut Tx) {
-        let key = hit.key();
-        if self.watched.iter().any(|row| row.key() == key) {
+    /// Add a search hit. The sheet stays open so several pairs can be added in a row; the
+    /// row flips to "added" from the watchlist itself.
+    pub fn add_hit(&mut self, hit: SearchHit) {
+        self.add(hit.watched());
+    }
+
+    /// Add a markets row. The new row goes to the top of the watchlist.
+    pub fn add(&mut self, row: Watched) {
+        let key = row.key();
+        if self.watched.iter().any(|watched| watched.key() == key) {
             return;
         }
-        self.watched.insert(0, hit.watched());
-        self.next_refresh = 0.0;
-        self.search_open = false;
-        self.query = TextEdit::new("");
-        self.last_query.clear();
-        self.hits.clear();
-        self.search_errors.clear();
-        self.search_phase = SearchPhase::Idle;
+        self.watched.insert(0, row);
         self.persist();
-        // The new row goes to the top; show it.
-        tx.scroll_to_y("body", 0.0);
+    }
+
+    pub fn is_watched(&self, key: &str) -> bool {
+        self.watched.iter().any(|row| row.key() == key)
     }
 
     pub fn is_added(&self, hit: &SearchHit) -> bool {
-        let key = hit.key();
-        self.watched.iter().any(|row| row.key() == key)
+        self.is_watched(&hit.key())
     }
 
     pub fn remove(&mut self, key: &str) {
@@ -443,29 +568,24 @@ impl State {
     }
 
     pub fn updated_text(&self) -> Option<String> {
-        self.last_refresh_at.map(|at| {
-            let time = format_time(at, self.locale());
-            crate::tf!("watchlist.updated", &[("time", &time)])
-        })
+        self.last_refresh_at.map(|at| self.updated_at_text(at))
     }
 
-    /// The one-line footer error: both exchanges down makes it a network error; one makes it
-    /// that exchange's error.
+    pub fn markets_updated_text(&self) -> Option<String> {
+        self.markets.last_refresh_at.map(|at| self.updated_at_text(at))
+    }
+
+    fn updated_at_text(&self, at: i64) -> String {
+        let time = format_time(at, self.locale());
+        crate::tf!("feed.updated", &[("time", &time)])
+    }
+
     pub fn feed_error(&self) -> Option<String> {
-        let FeedState::Partial(errors) = &self.feed else {
-            return None;
-        };
-        if errors.len() >= ExchangeId::ALL.len() {
-            return Some(crate::t!("watchlist.network_error").to_string());
-        }
-        errors.first().map(|(exchange, error)| {
-            let name = exchange.name();
-            let text = error.text();
-            crate::tf!(
-                "watchlist.exchange_error",
-                &[("exchange", &name), ("reason", &text)]
-            )
-        })
+        feed_error(&self.feed)
+    }
+
+    pub fn markets_feed_error(&self) -> Option<String> {
+        feed_error(&self.markets.feed)
     }
 
     pub fn up_color(&self) -> bool {
@@ -503,6 +623,7 @@ impl State {
         self.watched.clear();
         self.quotes.clear();
         self.feed = FeedState::Idle;
+        self.markets = Markets::default();
         self.search_open = false;
         self.query = TextEdit::new("");
         self.last_query.clear();
@@ -513,6 +634,21 @@ impl State {
         self.mobile = cfg!(any(target_os = "android", target_os = "ios"));
         self.next_refresh = 0.0;
         self.last_refresh_at = None;
+    }
+
+    pub fn seed_market(&mut self, row: Watched, last: &str, change: f64, at: i64) {
+        self.markets.quotes.insert(
+            row.key(),
+            Quote {
+                last: last.into(),
+                change_pct: Some(change),
+                high: None,
+                low: None,
+                at_ms: at,
+            },
+        );
+        self.markets.rows.push(row);
+        self.markets.last_refresh_at = Some(at);
     }
 
     pub fn seed_quote(&mut self, row: Watched, last: &str, change: f64, at: i64) {
@@ -531,3 +667,18 @@ impl State {
     }
 }
 
+/// The one-line footer error: both exchanges down makes it a network error; one makes it that
+/// exchange's error.
+fn feed_error(feed: &FeedState) -> Option<String> {
+    let FeedState::Partial(errors) = feed else {
+        return None;
+    };
+    if errors.len() >= ExchangeId::ALL.len() {
+        return Some(crate::t!("feed.network_error").to_string());
+    }
+    errors.first().map(|(exchange, error)| {
+        let name = exchange.name();
+        let text = error.text();
+        crate::tf!("feed.exchange_error", &[("exchange", &name), ("reason", &text)])
+    })
+}

@@ -38,7 +38,7 @@ impl Okx {
         if let Some(cached) = self.cache.lock().ok().and_then(|cache| cache.clone()) {
             return Ok(cached);
         }
-        let envelope: Envelope<InstrumentRow> = get_json(&self.agent, INSTRUMENTS, None)?;
+        let envelope: Envelope<InstrumentRow> = get_json(&self.agent, INSTRUMENTS, &[])?;
         let out = instruments_from(envelope)?;
         if let Ok(mut cache) = self.cache.lock() {
             *cache = Some(out.clone());
@@ -107,7 +107,7 @@ impl Okx {
 }
 
 fn fetch_quote(agent: &Agent, symbol: &str, now: i64) -> Result<Option<Quote>, FetchError> {
-    let envelope: Envelope<TickerRow> = get_json(agent, TICKER, Some(("instId", symbol)))?;
+    let envelope: Envelope<TickerRow> = get_json(agent, TICKER, &[("instId", symbol)])?;
     if envelope.code != "0" {
         return Err(FetchError::Parse);
     }

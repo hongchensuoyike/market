@@ -298,3 +298,31 @@ pub fn save_quotes(quotes: &std::collections::BTreeMap<String, Quote>) -> std::i
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
     store::write_atomic(&path, &text)
 }
+
+/// The market-cap ranking the markets tab reads before CoinGecko is asked again.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct RankCache {
+    pub fetched_at: i64,
+    pub symbols: Vec<String>,
+}
+
+fn rank_path() -> Option<PathBuf> {
+    store::data_dir().map(|dir| dir.join("markets.json"))
+}
+
+pub fn load_rank() -> Option<RankCache> {
+    let path = rank_path()?;
+    let cache: RankCache = fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())?;
+    (!cache.symbols.is_empty()).then_some(cache)
+}
+
+pub fn save_rank(cache: &RankCache) -> std::io::Result<()> {
+    let Some(path) = rank_path() else {
+        return Ok(());
+    };
+    let text = serde_json::to_string(cache)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+    store::write_atomic(&path, &text)
+}
