@@ -1,0 +1,142 @@
+//! Exchange adapters and the one registry the rest of the app talks to.
+//!
+//! Only public market data. Each adapter owns its own metadata cache; a failed exchange is
+//! reported separately so the other one keeps working.
+
+pub(crate) mod binance;
+pub(crate) mod okx;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ureq::Agent;
+
+use crate::model::{ExchangeId, FetchError, Quote, SearchHit, Watched};
+
+pub use binance::Binance;
+pub use okx::Okx;
+
+#[derive(Clone, Debug, Default)]
+pub struct SearchOutcome {
+    pub hits: Vec<SearchHit>,
+    pub errors: Vec<(ExchangeId, FetchError)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct FeedOutcome {
+    pub quotes: Vec<(String, Quote)>,
+    pub errors: Vec<(ExchangeId, FetchError)>,
+}
+
+pub struct Registry {
+    binance: Binance,
+    okx: Okx,
+}
+
+impl Registry {
+    pub fn new() -> Self {
+        let mut builder = Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .user_agent("market/0.1 (personal)");
+        // Respect the usual outbound proxy variables; no in-app proxy settings page.
+        if let Some(proxy) = proxy_from_env() {
+            builder = builder.proxy(Some(proxy));
+        }
+        let agent = builder.build().new_agent();
+        Self {
+            binance: Binance::new(agent.clone()),
+            okx: Okx::new(agent),
+        }
+    }
+
+    /// Warm the contract lists after the first frame. Failures are ignored; a later search
+    /// retries the fetch.
+    pub fn prefetch(&self) {
+        let _ = self.binance.instruments();
+        let _ = self.okx.instruments();
+    }
+
+    pub fn search(&self, query: &str, enabled: &[ExchangeId]) -> SearchOutcome {
+        let mut out = SearchOutcome::default();
+        for exchange in enabled {
+            let result = match exchange {
+                ExchangeId::Binance => self.binance.search(query, 15),
+                ExchangeId::Okx => self.okx.search(query, 15),
+            };
+            match result {
+                Ok(hits) => out.hits.extend(hits),
+                Err(error) => out.errors.push((*exchange, error)),
+            }
+        }
+        if out.hits.len() > 30 {
+            out.hits.truncate(30);
+        }
+        out
+    }
+
+    pub fn feed(&self, rows: &[Watched], enabled: &[ExchangeId]) -> FeedOutcome {
+        let mut out = FeedOutcome::default();
+        for exchange in enabled {
+            let rows: Vec<Watched> = rows.iter().filter(|row| row.exchange == *exchange).cloned().collect();
+            if rows.is_empty() {
+                continue;
+            }
+            let result = match exchange {
+                ExchangeId::Binance => self.binance.quotes(&rows),
+                ExchangeId::Okx => self.okx.quotes(&rows),
+            };
+            match result {
+                Ok(quotes) => out.quotes.extend(quotes),
+                Err(error) => out.errors.push((*exchange, error)),
+            }
+        }
+        out
+    }
+}
+
+impl Default for Registry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub fn shared() -> Arc<Registry> {
+    Arc::new(Registry::new())
+}
+
+fn proxy_from_env() -> Option<ureq::Proxy> {
+    ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok())
+        .and_then(|url| ureq::Proxy::new(&url).ok())
+}
+
+fn get_json<T: serde::de::DeserializeOwned>(
+    agent: &Agent,
+    url: &str,
+    query: Option<(&str, &str)>,
+) -> Result<T, FetchError> {
+    let mut request = agent.get(url).header("accept", "application/json");
+    if let Some((key, value)) = query {
+        request = request.query(key, value);
+    }
+    let mut response = request.call().map_err(map_ureq)?;
+    // Binance's exchangeInfo is ~18 MB decompressed; the default reader caps bodies at
+    // 10 MB. Every endpoint here is small except that one, so one generous ceiling is fine.
+    let text = response
+        .body_mut()
+        .with_config()
+        .limit(32 * 1024 * 1024)
+        .read_to_string()
+        .map_err(|_| FetchError::Network)?;
+    serde_json::from_str(&text).map_err(|_| FetchError::Parse)
+}
+
+fn map_ureq(error: ureq::Error) -> FetchError {
+    match error {
+        ureq::Error::StatusCode(code) if code == 429 || code == 418 => FetchError::Rate,
+        ureq::Error::StatusCode(code) => FetchError::Http(code),
+        ureq::Error::Timeout(_) => FetchError::Timeout,
+        _ => FetchError::Network,
+    }
+}

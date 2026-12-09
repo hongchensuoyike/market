@@ -1,0 +1,226 @@
+//! The full-screen search sheet: debounced query, grouped results, tap to add.
+
+use rune::{El, col, el, row, text};
+use rune_kit::TextInput;
+
+use crate::app::{SearchPhase, State};
+use crate::model::ExchangeId;
+use crate::theme::AppTheme;
+use crate::ui::{self, icons};
+
+pub fn sheet(s: &State, t: &AppTheme) -> El {
+    let k = crate::theme::kit(t.dark);
+    let mut field = TextInput::new(&s.query)
+        .placeholder(crate::t!("search.placeholder"))
+        .label(crate::t!("search.title"))
+        .height(42.0)
+        .width(None)
+        .leading_icon(&icons::SEARCH)
+        .leading_icon_size(15.0)
+        .autofocus()
+        .on_edit(|s: &mut State| &mut s.query)
+        .on_submit(|s: &mut State, _| s.query_changed());
+    if !s.query.text.is_empty() {
+        field = field.trailing(clear_button(t));
+    }
+
+    let top = row()
+        .key("search/top")
+        .w_full()
+        .h(56.0)
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .fill(t.bg)
+        .child(
+            field
+                .build(&k)
+                .key("search/input")
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(
+            row()
+                .key("search/cancel")
+                .role("button")
+                .label(crate::t!("search.cancel"))
+                .focusable(true)
+                .h(34.0)
+                .px(8.0)
+                .center()
+                .radius(8.0)
+                .hover(t.surface_2)
+                .motion(rune::tok::motion::SNAPPY)
+                .on_press(|s: &mut State| s.close_search())
+                .child(
+                    text(crate::t!("search.cancel"))
+                        .font(ui::LABEL)
+                        .color(t.brand),
+                ),
+        );
+
+    let body = if s.query.text.trim().is_empty() {
+        el().w_full().grow(1.0)
+    } else {
+        match &s.search_phase {
+            SearchPhase::Idle | SearchPhase::Loading if s.hits.is_empty() => {
+                centered(t, crate::t!("search.searching"))
+            }
+            SearchPhase::Failed => col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .center()
+                .gap(10.0)
+                .child(text(crate::t!("search.failed")).font(ui::HEADING).color(t.text))
+                .child(
+                    text(
+                        s.search_errors
+                            .first()
+                            .map_or(String::new(), |(_, error)| error.text()),
+                    )
+                    .font(ui::CAPTION)
+                    .color(t.muted),
+                )
+                .child(
+                    ui::secondary(t, crate::t!("common.retry"), "search/retry", |s: &mut State| {
+                        s.query_changed()
+                    })
+                    .w(160.0),
+                ),
+            _ if s.hits.is_empty() => centered(t, crate::t!("search.empty")),
+            _ => results(s, t),
+        }
+    };
+
+    col()
+        .key("search/sheet")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(t.bg)
+        .modal(true, |s: &mut State| s.close_search())
+        .modal_scope("phone")
+        .on_escape(|s: &mut State, _| s.close_search())
+        .child(top)
+        .child(body)
+}
+
+fn centered(t: &AppTheme, label: &'static str) -> El {
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .center()
+        .child(text(label).font(ui::BODY).color(t.muted))
+}
+
+fn results(s: &State, t: &AppTheme) -> El {
+    let mut items: Vec<El> = Vec::new();
+    for exchange in ExchangeId::ALL {
+        let group: Vec<&crate::model::SearchHit> = s
+            .hits
+            .iter()
+            .filter(|hit| hit.exchange == exchange)
+            .collect();
+        if group.is_empty() {
+            continue;
+        }
+        items.push(ui::section(t, exchange.name()));
+        for hit in group {
+            items.push(hit_row(s, t, hit));
+        }
+    }
+    for (exchange, error) in &s.search_errors {
+        items.push(
+            text(crate::tf!(
+                "watchlist.exchange_error",
+                &[("exchange", &exchange.name()), ("reason", &error.text())]
+            ))
+            .font(ui::CAPTION)
+            .color(t.danger)
+            .w_full()
+            .wrap(),
+        );
+    }
+    col()
+        .key("search/body")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(Default::default())
+        .child(
+            col()
+                .key("search/body/content")
+                .w_full()
+                .gap(14.0)
+                .padding(crate::theme::metrics::PAD)
+                .pb(crate::theme::metrics::PAD + 8.0)
+                .children(items),
+        )
+}
+
+fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
+    let added = s.is_added(hit);
+    let hit = hit.clone();
+    let press_hit = hit.clone();
+    let key = format!("search/hit/{}", hit.key());
+    row()
+        .key(key)
+        .role("button")
+        .label(hit.pair().display())
+        .focusable(!added)
+        .w_full()
+        .h(54.0)
+        .px(14.0)
+        .gap(10.0)
+        .center_y()
+        .radius(12.0)
+        .fill(if added { t.surface_2 } else { t.surface })
+        .border(1.0, t.line)
+        .hover(t.surface_2)
+        .motion(rune::tok::motion::SNAPPY)
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.add_hit(press_hit.clone(), tx))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    text(format!("{} / {}", hit.base, hit.quote))
+                        .font(ui::HEADING)
+                        .color(if added { t.muted } else { t.text })
+                        .truncate(),
+                )
+                .child(
+                    text(hit.exchange.name())
+                        .font(ui::CAPTION)
+                        .color(t.faint),
+                ),
+        )
+        .child(if added {
+            text(crate::t!("search.added"))
+                .font(ui::CAPTION)
+                .color(t.faint)
+        } else {
+            icons::chevron(16.0, t.faint)
+        })
+}
+
+fn clear_button(t: &AppTheme) -> El {
+    row()
+        .key("search/clear")
+        .role("button")
+        .label(crate::t!("common.clear"))
+        .focusable(true)
+        .size(26.0, 26.0)
+        .center()
+        .radius(13.0)
+        .hover(t.surface_2)
+        .motion(rune::tok::motion::SNAPPY)
+        .on_press(|s: &mut State| {
+            s.query = rune::TextEdit::new("");
+            s.query_changed();
+        })
+        .child(icons::close(12.0, t.muted))
+}

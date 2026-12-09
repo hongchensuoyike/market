@@ -1,0 +1,151 @@
+//! Two catalogs in one table: English (source) and Simplified Chinese.
+//!
+//! `t!` resolves the key in a `const`, so a typo fails the build without a code generator or
+//! a network dependency. Add a language by adding one column to every row.
+
+use std::fmt::Display;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+pub const TEXTS: &[(&str, [&str; 2])] = &[
+    ("app.name", ["Market", "行情"]),
+    ("nav.watchlist", ["Watchlist", "自选"]),
+    ("nav.settings", ["Settings", "设置"]),
+    ("watchlist.title", ["Watchlist", "自选"]),
+    ("watchlist.empty", ["No coins yet", "还没有自选"]),
+    ("watchlist.search", ["Search coins", "搜索币种"]),
+    ("watchlist.updated", ["Updated {{time}}", "更新于 {{time}}"]),
+    ("watchlist.loading", ["Loading", "加载中"]),
+    ("watchlist.network_error", ["Network error", "网络连接失败"]),
+    ("watchlist.exchange_error", ["{{exchange}} · {{reason}}", "{{exchange}} · {{reason}}"]),
+    ("watchlist.retry", ["Retry", "重试"]),
+    ("search.title", ["Search", "搜索"]),
+    ("search.placeholder", ["BTC or BTC/USDT", "BTC 或 BTC/USDT"]),
+    ("search.cancel", ["Cancel", "取消"]),
+    ("search.empty", ["No results", "没有找到"]),
+    ("search.failed", ["Search failed", "搜索失败"]),
+    ("search.added", ["Added", "已添加"]),
+    ("search.searching", ["Searching", "搜索中"]),
+    ("settings.title", ["Settings", "设置"]),
+    ("settings.language", ["Language", "语言"]),
+    ("settings.language_system", ["System", "跟随系统"]),
+    ("settings.appearance", ["Appearance", "外观"]),
+    ("settings.appearance_system", ["System", "跟随系统"]),
+    ("settings.appearance_light", ["Light", "浅色"]),
+    ("settings.appearance_dark", ["Dark", "深色"]),
+    ("settings.layout", ["Layout", "界面布局"]),
+    ("settings.phone_top", ["Phone top spacing", "手机顶部间距"]),
+    ("settings.top_h", ["Header height", "顶栏高度"]),
+    ("settings.top_y", ["Header content offset", "顶栏内容垂直位置"]),
+    ("settings.row_h", ["Row height", "行高"]),
+    ("settings.bottom_h", ["Bottom bar height", "底部栏高度"]),
+    ("settings.bottom_y", ["Bottom bar content offset", "底部栏内容垂直位置"]),
+    ("settings.updown", ["Price colors", "涨跌颜色"]),
+    ("settings.updown_red", ["Red up", "红涨绿跌"]),
+    ("settings.updown_green", ["Green up", "绿涨红跌"]),
+    ("settings.refresh", ["Refresh interval", "刷新间隔"]),
+    ("settings.refresh_5", ["5s", "5 秒"]),
+    ("settings.refresh_10", ["10s", "10 秒"]),
+    ("settings.refresh_30", ["30s", "30 秒"]),
+    ("settings.refresh_60", ["60s", "60 秒"]),
+    ("settings.exchanges", ["Exchanges", "交易所"]),
+    ("settings.about", ["About", "关于"]),
+    ("settings.version", ["Version {{version}}", "版本 {{version}}"]),
+    ("settings.source", ["Market data from Binance / OKX public APIs", "行情数据来自 Binance / OKX 公共接口"]),
+    ("settings.clear", ["Clear watchlist", "清空自选"]),
+    ("settings.clear_title", ["Clear the watchlist?", "清空自选？"]),
+    ("common.delete", ["Delete", "删除"]),
+    ("common.cancel", ["Cancel", "取消"]),
+    ("common.clear", ["Clear", "清空"]),
+    ("common.close", ["Close", "关闭"]),
+    ("common.minimize", ["Minimize", "最小化"]),
+    ("common.retry", ["Retry", "重试"]),
+    ("common.back", ["Back", "返回"]),
+    ("error.timeout", ["Request timed out", "请求超时"]),
+    ("error.network", ["Network error", "网络错误"]),
+    ("error.rate", ["Too many requests", "请求过于频繁"]),
+    ("error.http", ["Request failed ({{code}})", "请求失败（{{code}}）"]),
+    ("error.parse", ["Bad response", "返回数据异常"]),
+    ("exchange.binance", ["Binance", "币安"]),
+    ("exchange.okx", ["OKX", "OKX"]),
+];
+
+const fn eq(a: &str, b: &str) -> bool {
+    let a = a.as_bytes();
+    let b = b.as_bytes();
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+pub const fn key_pair(key: &str) -> [&'static str; 2] {
+    let mut i = 0;
+    while i < TEXTS.len() {
+        if eq(TEXTS[i].0, key) {
+            return TEXTS[i].1;
+        }
+        i += 1;
+    }
+    panic!("unknown i18n key")
+}
+
+static LOCALE: AtomicUsize = AtomicUsize::new(0);
+
+pub fn locale() -> usize {
+    LOCALE.load(Ordering::Acquire)
+}
+
+pub fn set_locale(index: usize) -> bool {
+    if index > 1 {
+        return false;
+    }
+    LOCALE.swap(index, Ordering::AcqRel) != index
+}
+
+pub fn system_locale() -> usize {
+    match sys_locale::get_locale() {
+        Some(tag) if tag.to_ascii_lowercase().starts_with("zh") => 1,
+        _ => 0,
+    }
+}
+
+pub fn find_locale(id: &str) -> Option<usize> {
+    match id {
+        "zh-CN" | "zh-Hans" => Some(1),
+        "en" => Some(0),
+        _ => None,
+    }
+}
+
+pub fn render(template: &str, args: &[(&str, &dyn Display)]) -> String {
+    let mut text = template.to_string();
+    for (name, value) in args {
+        text = text.replace(&format!("{{{{{name}}}}}"), &value.to_string());
+    }
+    text
+}
+
+/// Translate a key. The key is resolved in a `const`, so a typo fails the build.
+#[macro_export]
+macro_rules! t {
+    ($key:literal) => {{
+        const PAIR: [&'static str; 2] = $crate::i18n::key_pair($key);
+        PAIR[$crate::i18n::locale()]
+    }};
+}
+
+/// Translate a key with `{{name}}` placeholders.
+#[macro_export]
+macro_rules! tf {
+    ($key:literal, $args:expr) => {{
+        let template = $crate::t!($key);
+        $crate::i18n::render(template, $args)
+    }};
+}

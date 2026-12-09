@@ -1,0 +1,301 @@
+# Market — agent rules
+
+A personal, read-only crypto market viewer built with Rune (Rust GPU UI). It is a 390 × 844
+phone-shaped column on desktop, a full screen on a phone, and a fixed-width column on a tablet.
+Two tabs: Watchlist and Settings. Public Binance/OKX spot endpoints only; no accounts, API keys,
+trading or secrets.
+
+The framework is the sibling checkout `../rune` (upstream `dev`). Treat its source and examples
+as the documentation for this app; do not edit the Rune checkout for app work. `README.md` says
+what the app does; keep it in sync with the code.
+
+## Commands
+
+```sh
+cargo run --offline
+cargo check --all-targets --offline
+cargo test --offline
+cargo run --offline -- --list-scenes
+cargo run --offline -- --snap tmp/watchlist.png --scene watchlist --settle --scale 2
+cargo run --offline -- --snap tmp/watchlist-light.png --scene watchlist --settle --scale 2 --theme light
+cargo run --offline -- --tree tmp/tree.json --scene watchlist --settle
+cargo test --offline live_apis_answer -- --ignored --nocapture
+```
+
+`--offline` is deliberate: the machine may not reach the crates.io index. The lockfile and the
+local registry cache carry the build. A new crate that is not already cached will fail here.
+
+Headless runs skip `on_ready`, so scenes never touch the network. The live smoke test is
+`#[ignore]`; run it by hand after touching an adapter or the HTTP layer. `--tree` is the ground
+truth for keys, roles, labels and rects; `--theme light` renders the light palette (the default is
+dark).
+
+## When the app is open
+
+- `market.exe` locks `target\debug\market.exe`, so a rebuild after a source change fails with
+  `failed to remove file ... (os error 5)`. If the app is running and you need to build, run or
+  snapshot, close it yourself — `Stop-Process -Name market -Force` — without asking the user.
+  `cargo check` and `cargo test` link other binaries and can run beside it, but close it before
+  `cargo build` / `cargo run` anyway.
+- `run.cmd` hands a launch to the running exe instead of rebuilding, so never use it to pick up a
+  rebuild while an old window is open.
+- If the app was open before you started, start `target\debug\market.exe` again when the work is
+  done, so the window shows the new build.
+- Delete snapshots, strips, `--tree` dumps and scratch dirs you produced unless a doc links to
+  them.
+
+## Shape
+
+```text
+src/app.rs       State, Screen, SearchPhase, FeedState, tick, Latest jobs, prefs actions
+src/view.rs      root column, desktop titlebar, search/clear layers, swipe context menu
+src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs), watchlist, search, settings
+src/model.rs     Pair/Watched/Quote, price and percent formatting, query normalization
+src/exchanges/   Registry + Binance/OKX adapters, process-wide instrument caches
+src/prefs.rs     prefs.json and quotes.json
+src/store.rs     data dir and atomic write
+src/i18n.rs      two-column catalog; t!/tf! check keys in const
+src/scenes/      deterministic offline fixtures
+```
+
+## Rules
+
+- `view` is pure: no file I/O, clock reads, network, locks, sleeps or logging. Handlers call
+  `State` methods; background work returns through `rune::Latest` and `poll`.
+- The refresh loop runs only while the Watchlist tab is visible, the search sheet is closed and
+  the list is non-empty. A hidden tab arms no timers.
+- Prices are displayed from the exchange's raw decimal string. Never route a price through
+  `f64`; only the 24h change may be `f64`.
+- One row is one `(exchange, native symbol)` pair. Do not deduplicate the same pair across
+  exchanges.
+- Search hits are grouped by exchange and ranked exact > prefix > contains, with stablecoins
+  before cross pairs. Metadata lists are cached in memory for the life of the process.
+- Every user-facing string goes through `crate::t!` / `crate::tf!`. Adding a language means a
+  third column in `TEXTS`, not a second lookup path.
+- No explanatory copy on screens. Labels, errors and real warnings only.
+- Every screen/sub-state gets a scene that runs without network, keys or the clock. Look at the
+  `--scale 2` PNG after UI changes; a clipped row passes `cargo check`.
+- The desktop window is fixed: 390 × 844 content + 32 pt band, no maximize, no resize.
+- Keep `Cargo.toml`'s `[patch.crates-io]` entries identical to `../rune/Cargo.toml`.
+
+## Finding Rune answers
+
+Rune is a path dependency on the sibling checkout `../rune` (`D:\web\rune` on this machine;
+upstream `dev`, fast-forwarded every five hours by `files\scripts\refresh-rune.ps1`). That
+working tree **is** the framework this code compiles against — read it, not the website or memory
+(which may describe a different HEAD). Resolve it once per shell:
+
+```sh
+R=../rune
+```
+
+Then go straight to the file that answers the question:
+
+| Question | Read |
+|---|---|
+| How the framework works: lifecycle, key routing, headless flags | `$R/crates/rune/README.md` |
+| A component's options and variants | `$R/crates/rune-kit/README.md`, then `$R/crates/rune-kit/src/<area>/` |
+| A builder method on `El`/`Cx`/`Tx` | `rg -n "pub fn <name>" $R/crates/rune/src/el` |
+| What an element does to layout or paint | `$R/crates/rune/src/el/` — `layout/`, `visuals/`, `text/`, `scroll.rs`, `anchor.rs`, `sticky.rs` |
+| `Runtime`'s test API | `$R/crates/rune/src/runtime/api/*.rs` and `runtime/input/api.rs` |
+| A working example of a feature | `rg -n "\.<method>\(" $R/examples` |
+| CLI and headless-run flags | `$R/crates/rune/src/tooling/args.rs` |
+| Frame pipeline, commits, state ownership | `$R/ARCHITECTURE.md` |
+| Why a decision was made | `$R/research/` |
+| What a newer rev changed | `$R/CHANGELOG.md` and `$R/changelog/` |
+
+What makes a lookup fast:
+
+- Grep the implementation, not prose. `rg -n "fn <name>" <crate>/src` lands on the behaviour and
+  its doc comment, which is the contract. README prose lags the tree.
+- A builder's default is the field initializer in the same module: `rg -n "<field>: " <file>`.
+- Behaviour tests are the best examples: `rg -n "<thing>" $R/crates/rune/src --glob '*_tests.rs'`
+  and `$R/crates/rune/src/**/tests/`.
+- For anything about **this** app's tree, ask the binary:
+  `cargo run --offline -- --tree tmp/t.json --scene NAME --settle` is ground truth for keys,
+  roles, labels and rects.
+- `$R/scripts/app-audit .` scans this repo for startup and frame-budget pitfalls (heuristics;
+  `--strict` exits 1 on a finding). Run it before claiming a perf win, and after a refresh.
+
+## Languages
+
+- Rust is the only language for code that ships: `src/`, `build.rs`, and any tool that outgrows
+  a shell script.
+- Everything else is a platform script — `*.cmd`, `*.ps1`, `*.sh` — driving the Rust toolchain.
+- Nothing else: no Python, Node, Ruby or other interpreter, not as a repo file and not as an
+  inline `python -c` / `node -e` in a script. A file in another language is a defect to port,
+  not a precedent.
+
+## Platforms
+
+- Five targets are first-class: Windows, Linux, macOS, iOS and Android. Design every feature for
+  all five before writing it; desktop is not the default assumption.
+- Platform APIs sit behind a trait/`#[cfg(..)]` seam and the shared path compiles on every
+  target; no target's code leaks into the common path.
+- `src/app.rs`, `src/model.rs`, `src/view.rs` and `src/ui/` are the shared core: they must
+  build for desktop and the phone targets alike.
+- Assume platform differences: path separators and case sensitivity, line endings, locale,
+  DPI/scale, safe-area insets and text input. Hover and right-click are not mobile gestures;
+  touch uses swipe and long-press (the `SwipeRow` + context-menu pair already covers both).
+- A target with no implementation yet is a gap to wire, not a reason to exclude it. Keep it
+  compiling and fall back by capability; never claim a behaviour that is not wired.
+
+## Views
+
+- Every testable or animated element has a stable `.key("...")`, scoped `"parent/child"`; never
+  use a list index as a key.
+- Interactive elements declare `.role(..)`, `.label(..)` (icon-only controls too),
+  `.focusable(true)`, and `checked`/`expanded`/`value` state where they have one.
+- Handlers (`.on_press`, `.on_drag`, `.on_key`) mutate state; work belongs there, not in `view`.
+- Colours, type styles and motion come from `theme` / `ui` (`HEADING`, `CAPTION`, `PRICE`,
+  `motion::SNAPPY`); no raw colours or durations at call sites. Shared spacing and heights live in
+  `theme::metrics`; one-off point values are fine for a single row, but two places that must
+  agree belong in `metrics`.
+
+## State
+
+- One enum per mode; no clusters of `bool`/`Option`/`Instant`.
+- `poll` returns `true` only when visible state changed.
+- Timers use `tx.wake_at(..)`; handle the wake in `poll` (see `State::tick`).
+- Startup work (network, caches) goes in `on_ready`; land it with `tx.instant()`.
+- Off-thread work returns through `Latest<T>` (and `task::spawn`/`task::serve`); high-frequency
+  values use `Live<T>` + `Tx::live_only()`. Never mutate `State` from a worker.
+- The locale is a process-wide atomic (`i18n::set_locale`), not thread-local: a test that asserts
+  copy can race with another test switching it. Pin the locale right before the frame that reads
+  the text.
+
+## Layout
+
+- Flexbox/Grid defaults; `.grow` inside an auto-height column collapses a `.scroll` to 0 — bound
+  the ancestor height and add `.min_h(0.0)` on intermediate columns.
+- **Text never wraps by itself.** A sentence/paragraph needs `.w_full().wrap()`; an unbroken
+  string (symbol, address, hash) needs `.w_full().wrap_anywhere()`; a one-line row/label needs
+  `.truncate()` or `.max_lines(n)`. A wrapping child inside a `row()` also needs `.min_w(0.0)`
+  (or `.shrink()`): flex `min-width:auto` otherwise keeps it at max-content width and it
+  overflows with no error and no ellipsis.
+- Builder names are not CSS names: `.px/.py/.pt/.pb` (no `.padding_top`), `.shadow(y, blur,
+  color)` (3 args), `.radius(r)` only (no per-corner radius), `.align(Align::Center)` for text
+  (there is no `.center_text` or `.line_height`; line height lives on `TextStyle::lh`).
+- Long lists use `El::virtual_rows` (needs `.growth(GrowthSpec)` and a `.scroll` viewport);
+  stable subtrees use `memo`.
+- Borders paint inside the box and take **no layout width**; `.border_layout()` opts into a
+  device-pixel-snapped border that does. A padding calculation that adds the border is off by it.
+- `.truncate_middle()`, `.truncate_head()` and `.truncate_fade()` pair with `.truncate()`; all
+  four set `flex-shrink: 1` and zero an automatic `min-width`, and a text input ignores them.
+- `.sticky_top/.sticky_bottom/.sticky_left` pin during paint and hit testing without re-laying out.
+- Popovers use `.anchored*`, not `absolute`. A full-screen layer you own (search sheet, scrim,
+  dialog) is `.absolute(0.0, 0.0).w_full().h_full()` as a sibling of the screen — a bare `el()`
+  root stacks children at the origin.
+- A `row()` of grown cards needs `.items_start()` and `.min_w(0.0)` on each card, or flex sizing
+  lets them overlap.
+
+## Motion
+
+- Springs only: `.motion(..)`, `El::transition_motion`, `El::frame_motion`, `El::press_motion`,
+  `Transition`. No hand-stepped animation loops.
+- Frame 1 never animates: entrances start on the first commit. `Tx::instant()` lands an update
+  without motion; a geometry test steps `frame(dt)` or calls `settle_all()` first.
+- Reduce Motion is automatic; don't special-case it.
+
+## Performance
+
+- Idle = zero work: no always-on frame loop, no unconditional `poll` returning `true`.
+- No file I/O / `stat` / `sync` / rename in `view`, `poll`, input or animation.
+- Every cache is bounded in entries and bytes (count decoded pixels, metadata lists).
+- Run `scripts/app-audit` from the Rune checkout before claiming a perf win.
+
+## Accessibility
+
+`.label(..)` on icon-only controls, `.role(..)` on custom widgets, `.checked`/`.expanded`,
+`.focusable(true)`, and a keyboard path for every pointer action. A canvas icon inside a labelled
+control is `.a11y_hidden().role("presentation")`, so the control is what a reader announces.
+
+## rune-kit notes
+
+- `TextInput::new(&s.field)` copies the `TextEdit`; `.on_edit(|s: &mut S| &mut s.field)` supplies
+  the write path. A view only has `&S`, so a field helper needs both the `&TextEdit` to draw and
+  the write closure to edit. Call `.key(..)` on the `El` returned by `.build(&k)`, or the editor
+  is unreachable from tests and a11y.
+- `TextInput::label` / `TextArea::label` are accessibility-only and draw nothing.
+- `SegmentedControl::new(&labels, selected)` is 232 pt wide by default and truncates longer
+  labels; use `.fit()` or `.width(Some(w)/None)`.
+- Overlay builders (`Select`, menus) take `.build(&k, &mut layer)` and return their trigger;
+  attach the collected `layer` at the root after the screen (see `view.rs`).
+- A card that stacks children is a `col()`.
+- `Shape::new().stroke(points, width, color)` is the 3-argument open polyline with round caps;
+  `stroke_with(points, closed, width, cap, color)` is the 5-argument form.
+- `SwipeRow::build(&k)` fills its content with `Kit.c.bg_base` by default; pass
+  `.surface_fill(page_bg)` when the row sits directly on the page (the watchlist does), or the
+  row paints a card behind flat content.
+- `SwipeRow` already constrains touch drags (`touch_drag_axis` + `claims_drag_axis`), so a row
+  inside a vertical list both swipes and lets the list pan.
+- Build controls from `theme::kit(dark)` (a `Kit::from_palette`); don't hand-roll control colours.
+
+## Tests
+
+- `Runtime` drives frames, pointer, keys, IME and a11y without a window:
+  `Runtime::new(state, view, (w, h), Env { system_dark, scale })`, then `rt.frame(dt)`,
+  `rt.find(key)`, `rt.presented(key)`, `rt.pointer_down/up`, `rt.key(..)`, `rt.paste(..)`.
+- If the app's timers live in `poll`, set `rt.poll = Some(poll);` — `Runtime::new` does not take
+  it, and without it the clock advances but timers never fire.
+- After a direct `rt.state` write call `rt.invalidate()` before `rt.frame(..)`, or assert on a
+  stale tree.
+- `rt.paste("...")` needs focus and one frame: tap the field key, paste, then
+  `rt.frame(1.0/60.0)` before reading the `TextEdit`.
+- Guard any process-wide global (instrument caches, locale) with a `Mutex` in tests, or pin it
+  immediately before use.
+- `rt.find(key)` is the layout centre and treats an exiting element as gone; `presented(key)` is
+  the drawn `[x, y, w, h]` plus effective opacity and still resolves it (`--tree` follows
+  `find`). Aim pointers with `find`, assert geometry with `presented`.
+- `rt.set_viewport((w, h), scale)` resizes without rebuilding: a responsive assertion is a
+  second frame, not a second runtime.
+- One test per behaviour: input → state change → presented geometry. Step frames; never `sleep`.
+  `rt.settle_all()` before asserting final layout and before `rt.find(key)` when the screen just
+  changed.
+- Every screen has a scene and a headless snapshot that was actually viewed. Crop it and scan for
+  text reaching or crossing the right edge; unwrapped text passes `cargo check` and tests.
+- A coarse `rt.frame(60.0)` polls at every timer deadline inside that step, so a background
+  result can land in an extra poll. Advance to exactly the deadline and assert before the next
+  frame.
+- Testing must not leave junk behind: delete the snapshots, strips, `--tree` dumps, logs and
+  scratch dirs you produced.
+
+## Compatibility
+
+This app is pre-release and personal: no build has been used by anyone else. A code change must
+not keep earlier development data working. Change the `prefs.json` / `quotes.json` shape and
+delete the old path and its tests; do not add a migration, a legacy decoder, a `serde(default)`
+for a newly required preference, or a second format. Old development data is expected to fail
+and be reset.
+
+## Pins
+
+- `rune` and `rune-kit` are path dependencies on the sibling checkout `../rune` (`D:\web\rune`
+  here), the patched crates under `vendor/`. No `rev`, no `version` requirement, never two
+  sources for one Rune crate.
+- The relative path is the whole pin and it is not reproducible: `Cargo.lock` records a path
+  package without a source. Quote `git -C ../rune rev-parse --short HEAD` when recording what a
+  result was tested against.
+- Keep the `[patch.crates-io]` entries identical to `../rune/Cargo.toml`'s own list; Cargo does
+  not inherit a dependency's patches.
+- Never hand-edit `Cargo.lock`; a path change updates the Rune entries on the next cargo run.
+- There is no hosted CI: every build runs from this checkout with `../rune` in place. After the
+  checkout moves run `cargo test --offline` and `cargo check --all-targets --offline`.
+
+## Git
+
+- Commit every finished code change to the local repository (`git add -A && git commit`); do not
+  leave work uncommitted.
+- The market tree has no `.git` yet (a `.gitignore` is in place): initialise one before relying
+  on this rule.
+- Don't commit `target/`, snapshots, videos or logs unless a doc links to them.
+- Don't commit secrets, machine paths, session IDs or private links.
+
+## Don't
+
+- Don't put app code in the Rune checkout, leave `../rune` dirty (the refresh job skips a dirty
+  tree), or patch Rune crates inside this repo.
+- Don't render a state the code cannot reach: "updated", "synced" or "ready" must come from the
+  real state machine; a scene is a fixture, not proof.
+- Don't claim a capability the code does not have (exchange, target, feature); a target with no
+  implementation is a gap to wire, not a line in the UI.

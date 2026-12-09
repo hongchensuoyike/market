@@ -1,0 +1,8 @@
+# `rune dev` settings. `cargo build`/`cargo test` ignore this file.
+[dev]
+bin = "market"
+patch = [
+    "src/view.rs",
+    "src/ui/**/*.rs",
+    "src/app.rs",
+]

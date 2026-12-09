@@ -1,0 +1,41 @@
+[package]
+name = "market"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Personal read-only crypto market viewer"
+
+[lib]
+name = "market_app"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "market"
+path = "src/main.rs"
+
+[dependencies]
+rune = { path = "../rune/crates/rune" }
+rune-kit = { path = "../rune/crates/rune-kit", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", features = ["json", "gzip"] }
+directories = "6"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+sys-locale = "0.3"
+
+# Cargo does not inherit [patch.crates-io] from dependencies; patch from the same sibling
+# checkout as `rune` so one tree carries everything.
+[patch.crates-io]
+wgpu-hal = { path = "../rune/vendor/wgpu-hal" }
+naga = { path = "../rune/vendor/naga" }
+winit = { path = "../rune/vendor/winit" }
+sctk-adwaita = { path = "../rune/vendor/sctk-adwaita" }
+parley_engine = { path = "../rune/vendor/parley_engine" }
+accesskit_windows = { path = "../rune/vendor/accesskit_windows" }
+accesskit_atspi_common = { path = "../rune/vendor/accesskit_atspi_common" }
+accesskit_unix = { path = "../rune/vendor/accesskit_unix" }
+accesskit_macos = { path = "../rune/vendor/accesskit_macos" }
+
+[profile.dev.package."*"]
+debug = "line-tables-only"

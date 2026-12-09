@@ -1,0 +1,70 @@
+//! Hand-drawn line icons on one 24-unit grid.
+
+use rune::{Color, El, Icon};
+
+macro_rules! mark {
+    ($name:literal, $body:literal) => {
+        Icon::svg(
+            $name,
+            concat!(
+                r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">"#,
+                $body,
+                "</svg>"
+            ),
+        )
+    };
+}
+
+fn glyph(mark: &'static Icon, size: f32, color: Color) -> El {
+    rune::icon(mark, size)
+        .color(color)
+        .a11y_hidden()
+        .role("presentation")
+}
+
+const CHEVRON: Icon = mark!("chevron-right", r#"<path d="M9 5.25 15 12l-6 6.75"/>"#);
+pub fn chevron(size: f32, color: Color) -> El {
+    glyph(&CHEVRON, size, color)
+}
+
+pub const SEARCH: Icon = mark!(
+    "search",
+    r#"<circle cx="10.7" cy="10.7" r="6.4"/><path d="M15.4 15.4 20 20"/>"#
+);
+pub fn search(size: f32, color: Color) -> El {
+    glyph(&SEARCH, size, color)
+}
+
+const SETTINGS: Icon = mark!(
+    "settings",
+    r#"<path d="M21.06 10.4 21.06 13.6 18.63 13.9 18.03 15.35 19.54 17.28 17.28 19.54 15.35 18.03 13.9 18.63 13.6 21.06 10.4 21.06 10.1 18.63 8.65 18.03 6.72 19.54 4.46 17.28 5.97 15.35 5.37 13.9 2.94 13.6 2.94 10.4 5.37 10.1 5.97 8.65 4.46 6.72 6.72 4.46 8.65 5.97 10.1 5.37 10.4 2.94 13.6 2.94 13.9 5.37 15.35 5.97 17.28 4.46 19.54 6.72 18.03 8.65 18.63 10.1Z"/><circle cx="12" cy="12" r="2.9"/>"#
+);
+pub fn settings(size: f32, color: Color) -> El {
+    glyph(&SETTINGS, size, color)
+}
+
+const WATCH: Icon = mark!(
+    "watch",
+    r#"<path d="M12 3.6l2.55 5.17 5.7.83-4.12 4.02.97 5.68L12 16.62l-5.1 2.68.97-5.68-4.12-4.02 5.7-.83z"/>"#
+);
+pub fn watch(size: f32, color: Color) -> El {
+    glyph(&WATCH, size, color)
+}
+
+pub const TRASH_ICON: Icon = mark!(
+    "trash",
+    r#"<path d="M4.2 6.4h15.6M9.6 6.4V4.9a1.5 1.5 0 0 1 1.5-1.5h1.8a1.5 1.5 0 0 1 1.5 1.5v1.5"/><path d="M6.3 6.4l.85 12.1a2 2 0 0 0 2 1.9h5.7a2 2 0 0 0 2-1.9l.85-12.1"/>"#
+);
+
+const CLOSE: Icon = mark!(
+    "close",
+    r#"<path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8" stroke-width="2"/>"#
+);
+pub fn close(size: f32, color: Color) -> El {
+    glyph(&CLOSE, size, color)
+}
+
+const MINIMIZE: Icon = mark!("minimize", r#"<path d="M5.4 12h13.2" stroke-width="2"/>"#);
+pub fn minimize(size: f32, color: Color) -> El {
+    glyph(&MINIMIZE, size, color)
+}

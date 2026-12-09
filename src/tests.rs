@@ -1,0 +1,328 @@
+use crate::model::{format_pct, format_price, normalize_query, rank_hit, ExchangeId, FetchError, Pair, Watched};
+use crate::prefs::Prefs;
+
+#[test]
+fn price_keeps_the_exchange_digits_and_groups_the_integer_part() {
+    assert_eq!(format_price("49856.41000000"), "49,856.41");
+    assert_eq!(format_price("0.00001234000000"), "0.00001234");
+    assert_eq!(format_price("1.00000000"), "1");
+    assert_eq!(format_price("1490.86000000"), "1,490.86");
+}
+
+#[test]
+fn percent_always_carries_a_sign_and_two_decimals() {
+    assert_eq!(format_pct(4.438), "+4.44%");
+    assert_eq!(format_pct(-1.2), "-1.20%");
+    assert_eq!(format_pct(0.0), "+0.00%");
+}
+
+#[test]
+fn a_query_accepts_slash_dash_and_concatenated_forms() {
+    for query in ["BTC/USDT", "btc-usdt", "BTCUSDT", " btc_usdt "] {
+        let (compact, pair) = normalize_query(query);
+        assert_eq!(compact, "BTCUSDT");
+        if query.contains('/') || query.contains('-') || query.contains('_') {
+            assert_eq!(pair, Some(("BTC".into(), "USDT".into())));
+        } else {
+            assert!(pair.is_none());
+        }
+    }
+}
+
+#[test]
+fn exact_base_then_prefix_then_contains() {
+    let pair = None;
+    assert_eq!(rank_hit("BTC", "USDT", "BTCUSDT", "BTC", pair), Some(0));
+    assert_eq!(rank_hit("WBTC", "USDT", "WBTCUSDT", "BTC", pair), Some(2));
+    assert_eq!(rank_hit("ETH", "USDT", "ETHUSDT", "BTC", pair), None);
+}
+
+#[test]
+fn a_pair_query_only_matches_that_pair() {
+    let pair = Some(("BTC".to_string(), "USDT".to_string()));
+    assert_eq!(rank_hit("BTC", "USDT", "BTCUSDT", "BTCUSDT", pair.as_ref()), Some(0));
+    assert_eq!(rank_hit("BTC", "USDC", "BTCUSDC", "BTCUSDC", pair.as_ref()), None);
+}
+
+#[test]
+fn watched_rows_are_identified_by_exchange_and_native_symbol() {
+    let row = Watched::new(ExchangeId::Binance, "BTCUSDT", "btc", "usdt");
+    assert_eq!(row.key(), "binance/BTCUSDT");
+    assert_eq!(row.pair().display(), "BTC / USDT");
+    let pair = Pair::new("eth", "usdt");
+    assert_eq!(pair.display(), "ETH / USDT");
+}
+
+#[test]
+fn preferences_drop_duplicates_and_keep_one_exchange() {
+    let mut prefs = Prefs {
+        watched: vec![
+            Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+            Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+            Watched::new(ExchangeId::Okx, "BTC-USDT", "BTC", "USDT"),
+        ],
+        binance: false,
+        okx: false,
+        refresh_secs: 7,
+        ..Prefs::default()
+    };
+    prefs.sanitize();
+    assert_eq!(prefs.watched.len(), 2);
+    assert!(prefs.binance);
+    assert_eq!(prefs.refresh_secs, 10);
+}
+
+#[test]
+fn errors_have_short_labels() {
+    assert!(!FetchError::Timeout.text().is_empty());
+    assert!(FetchError::Http(500).text().contains("500"));
+}
+
+#[test]
+fn binance_metadata_keeps_trading_symbols_and_tick_decimals() {
+    let json = r#"{
+      "symbols": [
+        {"symbol":"BTCUSDT","status":"TRADING","baseAsset":"BTC","quoteAsset":"USDT",
+         "filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01000000"}]},
+        {"symbol":"OLDUSDT","status":"BREAK","baseAsset":"OLD","quoteAsset":"USDT","filters":[]}
+      ]
+    }"#;
+    let list = crate::exchanges::binance::parse_instruments(json).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].symbol, "BTCUSDT");
+    assert_eq!(list[0].decimals, 2);
+}
+
+#[test]
+fn okx_metadata_keeps_live_symbols_and_tick_decimals() {
+    let json = r#"{
+      "code":"0",
+      "data": [
+        {"instId":"BTC-USDT","baseCcy":"BTC","quoteCcy":"USDT","state":"live","tickSz":"0.1"},
+        {"instId":"OLD-USDT","baseCcy":"OLD","quoteCcy":"USDT","state":"suspend","tickSz":"0.1"}
+      ]
+    }"#;
+    let list = crate::exchanges::okx::parse_instruments(json).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].symbol, "BTC-USDT");
+    assert_eq!(list[0].decimals, 1);
+}
+#[test]
+fn the_bottom_tabs_switch_screens() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("menu/settings").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.screen, crate::app::Screen::Settings);
+
+    let (x, y) = rt.find("menu/watchlist").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
+}
+
+#[test]
+fn tapping_a_search_hit_adds_it_to_the_watchlist() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.open_search();
+    state.query = rune::TextEdit::new("BTC");
+    state.hits = vec![crate::model::SearchHit {
+        exchange: ExchangeId::Binance,
+        symbol: "BTCUSDT".into(),
+        base: "BTC".into(),
+        quote: "USDT".into(),
+    }];
+    state.search_phase = crate::app::SearchPhase::Ready;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("search/hit/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    assert!(!rt.state.search_open);
+    assert_eq!(rt.state.watched.len(), 1);
+    assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT");
+}
+
+#[test]
+fn the_search_sheet_closes_with_escape() {
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.open_search();
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(!rt.state.search_open);
+}
+
+#[test]
+#[ignore = "hits the live public endpoints; run manually"]
+fn live_apis_answer() {
+    let registry = crate::exchanges::Registry::new();
+    let search = registry.search("BTC", &ExchangeId::ALL);
+    assert!(!search.hits.is_empty(), "search: {:?}", search.errors);
+    assert!(search.hits.iter().any(|hit| hit.exchange == ExchangeId::Binance));
+    assert!(search.hits.iter().any(|hit| hit.exchange == ExchangeId::Okx));
+    let rows = vec![
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        Watched::new(ExchangeId::Okx, "BTC-USDT", "BTC", "USDT"),
+    ];
+    let feed = registry.feed(&rows, &ExchangeId::ALL);
+    assert_eq!(feed.quotes.len(), 2, "feed errors: {:?}", feed.errors);
+    for (_, quote) in feed.quotes {
+        assert!(!quote.last.is_empty());
+    }
+}
+
+#[test]
+fn typing_in_the_search_field_starts_a_search() {
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.open_search();
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.poll = Some(|state: &mut crate::app::State, clock, tx| state.tick(clock, tx));
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("search/input").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.paste("BTC");
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    assert_eq!(rt.state.query.text, "BTC");
+    assert_eq!(rt.state.search_phase, crate::app::SearchPhase::Loading);
+}
+
+#[test]
+fn layout_settings_resize_the_chrome_and_the_rows() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Settings;
+    // The layout block sits below the fold at the real window height; a tall viewport
+    // keeps every control inside the window so the pointer can reach it.
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 2000.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let before = rt.state.prefs.bottom_bar_h;
+    let (x, y) = rt.find("settings/layout/bottom-h/plus").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.prefs.bottom_bar_h, before + 1);
+
+    rt.update(|s: &mut crate::app::State, _| {
+        s.screen = crate::app::Screen::Watchlist;
+        s.seed_quote(
+            Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+        s.set_row_h(84);
+        s.set_top_bar_h(64);
+    });
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [_, _, _, menu_h] = rt.presented("menu").unwrap().0;
+    assert_eq!(menu_h, (before + 1) as f32, "bottom bar height");
+    let [_, _, _, header_h] = rt.presented("watchlist/header").unwrap().0;
+    assert_eq!(header_h, 64.0, "header height");
+    let [_, _, _, row_h] = rt.presented("row/binance/BTCUSDT").unwrap().0;
+    assert_eq!(row_h, 84.0, "row height");
+}
+
+#[test]
+fn phone_layout_controls_only_appear_without_a_titlebar() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Settings;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    assert!(rt.find("settings/layout/top-h/slider").is_some());
+    assert!(
+        rt.find("settings/layout/phone-top/slider").is_none(),
+        "desktop has no status bar to clear"
+    );
+
+    rt.update(|s: &mut crate::app::State, _| {
+        s.mobile = true;
+        s.set_phone_top_pad(40);
+    });
+    rt.frame(0.0);
+    rt.settle_all();
+    assert!(rt.find("settings/layout/phone-top/slider").is_some());
+    let [_, header_y, _, _] = rt.presented("settings/header").unwrap().0;
+    assert_eq!(header_y, 40.0, "the phone inset moves the whole column down");
+}
+
+#[test]
+fn layout_values_clamp_to_their_range() {
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.set_top_bar_h(9999);
+    assert_eq!(state.prefs.top_bar_h, crate::prefs::TOP_BAR_H_MAX);
+    state.set_bottom_bar_h(0);
+    assert_eq!(state.prefs.bottom_bar_h, crate::prefs::BOTTOM_BAR_H_MIN);
+    state.set_row_h(-5);
+    assert_eq!(state.prefs.row_h, crate::prefs::ROW_H_MIN);
+    state.set_phone_top_pad(9999);
+    assert_eq!(state.prefs.phone_top_pad, crate::prefs::PHONE_TOP_PAD_MAX);
+}
