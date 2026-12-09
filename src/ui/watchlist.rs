@@ -21,6 +21,10 @@ use crate::ui::{self, icons};
 
 const KEPT_ROWS: usize = 256;
 
+/// How far a row must travel sideways before it starts revealing its action tray. The dead
+/// zone keeps a hold and a small sideways wobble from flashing the red delete button.
+const SWIPE_DEAD_ZONE: f32 = 32.0;
+
 fn swipe_content_key(key: &str) -> String {
     format!("{key}-content")
 }
@@ -258,6 +262,7 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
 
     let drag_id = key.clone();
     let drag_slot = Rc::clone(&slot);
+    let drag_open = open;
     let drag_handler = DragHandler::from_erased(
         move |state: StateAccess<'_>, d: &mut Drag, tx: &mut Tx| {
             let Some(state) = state.cast::<State>() else { return };
@@ -273,27 +278,59 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
             let now = tx.clock();
             match d.phase {
                 Phase::Down => {
-                    let effects = swipe.step(SwipeEvent::DragStart {
-                        id: drag_id.clone(),
-                        bounds,
-                        now,
-                    });
-                    drag_slot.dragging.set(true);
-                    drag_slot
-                        .offset
-                        .snap([swipe.physical_offset_for(&drag_id, false), 0.0]);
-                    // Another row closing needs a rebuild; a plain drag start stays live-only.
-                    if effects.is_empty() {
-                        tx.live_only();
+                    // An open row answers the drag at once; a closed one waits for the dead
+                    // zone so a hold or a small sideways wobble never flashes the tray.
+                    let start = drag_open.then_some(0.0);
+                    drag_slot.swipe_start.set(start);
+                    if start.is_some() {
+                        let effects = swipe.step(SwipeEvent::DragStart {
+                            id: drag_id.clone(),
+                            bounds,
+                            now,
+                        });
+                        drag_slot.dragging.set(true);
+                        drag_slot
+                            .offset
+                            .snap([swipe.physical_offset_for(&drag_id, false), 0.0]);
+                        // Another row closing needs a rebuild; a plain drag start stays live-only.
+                        if effects.is_empty() {
+                            tx.live_only();
+                        }
+                    } else {
+                        drag_slot.dragging.set(false);
+                        drag_slot.offset.set([0.0, 0.0]);
                     }
                 }
                 Phase::Move => {
+                    let mut start = drag_slot.swipe_start.get();
+                    if start.is_none() {
+                        if d.dx.abs() < SWIPE_DEAD_ZONE {
+                            return;
+                        }
+                        let at = if d.dx < 0.0 {
+                            -SWIPE_DEAD_ZONE
+                        } else {
+                            SWIPE_DEAD_ZONE
+                        };
+                        start = Some(at);
+                        drag_slot.swipe_start.set(start);
+                        let effects = swipe.step(SwipeEvent::DragStart {
+                            id: drag_id.clone(),
+                            bounds,
+                            now,
+                        });
+                        drag_slot.dragging.set(true);
+                        if effects.is_empty() {
+                            tx.live_only();
+                        }
+                    }
+                    let start = start.unwrap_or(0.0);
                     if !swipe.is_dragging(&drag_id) {
                         return;
                     }
                     let _ = swipe.step(SwipeEvent::DragMove {
                         id: drag_id.clone(),
-                        logical_dx: d.dx,
+                        logical_dx: d.dx - start,
                         bounds,
                         now,
                     });
@@ -303,21 +340,29 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
                     tx.live_only();
                 }
                 Phase::Up if d.cancelled() => {
-                    let _ = swipe.step(SwipeEvent::DragCancel {
-                        id: drag_id.clone(),
-                    });
+                    let started = drag_slot.swipe_start.take().is_some();
                     drag_slot.dragging.set(false);
+                    if started {
+                        let _ = swipe.step(SwipeEvent::DragCancel {
+                            id: drag_id.clone(),
+                        });
+                    }
                     let x = swipe.physical_offset_for(&drag_id, false);
                     drag_slot.offset.set([x, 0.0]);
                 }
                 Phase::Up => {
-                    let _ = swipe.step(SwipeEvent::DragEnd {
-                        id: drag_id.clone(),
-                        logical_dx: d.dx,
-                        bounds,
-                        now,
-                    });
+                    let start = drag_slot.swipe_start.take();
                     drag_slot.dragging.set(false);
+                    if let Some(start) = start
+                        && swipe.is_dragging(&drag_id)
+                    {
+                        let _ = swipe.step(SwipeEvent::DragEnd {
+                            id: drag_id.clone(),
+                            logical_dx: d.dx - start,
+                            bounds,
+                            now,
+                        });
+                    }
                     let x = swipe.physical_offset_for(&drag_id, false);
                     drag_slot.offset.set([x, 0.0]);
                 }
@@ -416,6 +461,8 @@ struct RowSlot {
     offset: Live<[f32; 2]>,
     rect: Cell<[f32; 4]>,
     dragging: Cell<bool>,
+    /// `Some(dx_at_zero)` once this gesture has passed the dead zone; `None` before it.
+    swipe_start: Cell<Option<f32>>,
 }
 
 impl RowSlot {
@@ -424,6 +471,7 @@ impl RowSlot {
             offset: Live::new([0.0, 0.0]),
             rect: Cell::new([0.0; 4]),
             dragging: Cell::new(false),
+            swipe_start: Cell::new(None),
         }
     }
 }

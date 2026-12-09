@@ -286,6 +286,60 @@ fn dragging_a_row_left_with_the_mouse_reveals_delete_and_deletes_the_row() {
 }
 
 #[test]
+fn a_small_sideways_drag_leaves_the_delete_tray_closed() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "49856.41000000",
+        4.44,
+        1_800_000_000_000,
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let key = "binance/BTCUSDT".to_string();
+    let content = "watchlist/swipe/binance/BTCUSDT-content";
+    let resting = rt.presented(content).unwrap().0[0];
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+
+    // Under the dead zone: no tray, no movement, no drag state.
+    rt.pointer_down(x, y);
+    rt.pointer_move(x - 20.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(!rt.state.swipe.is_dragging(&key));
+    assert!(rt.state.swipe.open_row().is_none());
+    let still = rt.presented(content).unwrap().0[0];
+    assert!((still - resting).abs() < 0.5, "content at {still}, rest {resting}");
+    rt.pointer_up(x - 20.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    // Past it: the tray starts revealing with the excess travel.
+    rt.pointer_down(x, y);
+    rt.pointer_move(x - 60.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.swipe.is_dragging(&key));
+    let moved = rt.presented(content).unwrap().0[0];
+    assert!(
+        moved < resting - 20.0,
+        "60 pt of travel reveals about 28 pt: content at {moved}"
+    );
+    rt.pointer_up(x - 60.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+}
+
+#[test]
 fn opening_one_row_closes_the_previous_row() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
