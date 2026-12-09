@@ -107,8 +107,8 @@ where
         .child(text(label).font(LABEL).color(t.text))
 }
 
-/// The trailing control both list pages use: "+" until the pair is watched, then a disabled
-/// check. Tapping the row itself never adds anything.
+/// The trailing control both list pages use: a star until the pair is watched, then the same
+/// star filled and disabled. Tapping the row itself never adds anything.
 pub fn add_button<F>(t: &AppTheme, key: impl Into<String>, added: bool, on: F) -> El
 where
     F: Fn(&mut crate::app::State) + 'static,
@@ -125,7 +125,7 @@ where
             .focusable(false)
             .fill(t.surface_2)
             .border(1.0, t.line)
-            .child(icons::check(14.0, t.faint))
+            .child(icons::watch_filled(15.0, t.faint))
     } else {
         button
             .label(crate::t!("search.add"))
@@ -136,7 +136,7 @@ where
             .press(t.brand.alpha(0.30))
             .motion(motion::SNAPPY)
             .on_press(on)
-            .child(icons::plus(15.0, t.brand))
+            .child(icons::watch(15.0, t.brand))
     }
 }
 

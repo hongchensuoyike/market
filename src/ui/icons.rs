@@ -54,14 +54,13 @@ pub fn trend(size: f32, color: Color) -> El {
     glyph(&TREND, size, color)
 }
 
-const PLUS: Icon = mark!("plus", r#"<path d="M12 5.6v12.8M5.6 12h12.8" stroke-width="2"/>"#);
-pub fn plus(size: f32, color: Color) -> El {
-    glyph(&PLUS, size, color)
-}
-
-const CHECK: Icon = mark!("check", r#"<path d="M5.4 12.5 9.9 17 18.6 6.9" stroke-width="2"/>"#);
-pub fn check(size: f32, color: Color) -> El {
-    glyph(&CHECK, size, color)
+/// The same star, filled: a pair already on the watchlist.
+const WATCH_FILLED: Icon = Icon::svg(
+    "watch-filled",
+    r#"<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 3.6l2.55 5.17 5.7.83-4.12 4.02.97 5.68L12 16.62l-5.1 2.68.97-5.68-4.12-4.02 5.7-.83z"/></svg>"#,
+);
+pub fn watch_filled(size: f32, color: Color) -> El {
+    glyph(&WATCH_FILLED, size, color)
 }
 
 pub const TRASH_ICON: Icon = mark!(
