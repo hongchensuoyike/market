@@ -85,6 +85,15 @@ pub fn close(size: f32, color: Color) -> El {
     glyph(&CLOSE, size, color)
 }
 
+const GRIP: Icon = mark!(
+    "grip",
+    r#"<g fill="currentColor" stroke="none"><circle cx="8.8" cy="6.9" r="1.5"/><circle cx="15.2" cy="6.9" r="1.5"/><circle cx="8.8" cy="12" r="1.5"/><circle cx="15.2" cy="12" r="1.5"/><circle cx="8.8" cy="17.1" r="1.5"/><circle cx="15.2" cy="17.1" r="1.5"/></g>"#
+);
+/// The drag handle a lifted list row shows.
+pub fn grip(size: f32, color: Color) -> El {
+    glyph(&GRIP, size, color)
+}
+
 const MINIMIZE: Icon = mark!("minimize", r#"<path d="M5.4 12h13.2" stroke-width="2"/>"#);
 pub fn minimize(size: f32, color: Color) -> El {
     glyph(&MINIMIZE, size, color)

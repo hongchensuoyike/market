@@ -81,6 +81,7 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         crate::model::ExchangeId::Binance => s.prefs.binance,
         crate::model::ExchangeId::Okx => s.prefs.okx,
     };
+    let reordering = s.reorder.is_some();
     let dragging = s.is_reordering(&key);
     let press = watched.clone();
     let keys_key = key.clone();
@@ -135,7 +136,11 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
                         .truncate(),
                 ),
         )
-        .child(ui::quote_cell(t, s.quotes.get(&key), s.up_color()));
+        .child(if dragging {
+            drag_handle(t, &key)
+        } else {
+            ui::quote_cell(t, s.quotes.get(&key), s.up_color())
+        });
 
     let up_key = key.clone();
     let down_key = key.clone();
@@ -158,11 +163,31 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
     let mut block = col()
         .key(format!("watchlist/block/{key}"))
         .w_full()
+        .motion(motion::SNAPPY)
         .child(swipe_widget(s, t, watched, content, dragging));
     if !last {
         block = block.child(ui::divider(t));
     }
+    // Dim the rest of the list so the lifted row reads as the one being moved.
+    if reordering && !dragging {
+        block = block.opacity(0.45);
+    }
     block
+}
+
+/// The badge that replaces a lifted row's quote: a filled handle, so holding a row visibly
+/// changes it before any movement.
+fn drag_handle(t: &AppTheme, key: &str) -> El {
+    row()
+        .key(format!("watchlist/drag-handle/{key}"))
+        .size(34.0, 34.0)
+        .radius(10.0)
+        .center()
+        .fill(t.brand)
+        .shadow(3.0, 10.0, t.shadow)
+        .a11y_hidden()
+        .role("presentation")
+        .child(icons::grip(17.0, t.on_brand))
 }
 
 /// A row that reveals its trailing action tray under a horizontal drag. Unlike the kit's
@@ -204,13 +229,16 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
         .key(swipe_key.clone())
         .w_full()
         .min_w(0.0)
-        .clip_soft(0.0)
         .role("listitem")
         .label(watched.pair().display())
         .a11y_action("delete", crate::t!("common.delete"), {
             let action_key = key.clone();
             move |s: &mut State, _| s.remove(&action_key)
         });
+    // A lifted row grows past its slot, so only a normal row is clipped to the slot.
+    if !dragging {
+        root = root.clip_soft(0.0);
+    }
 
     let layout_slot = Rc::clone(&slot);
     root = root.on_layout_any(move |rect, _| layout_slot.rect.set(rect));
@@ -313,7 +341,13 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
         .click_slop(1_000.0)
         .on_drag_handler(drag_handler);
     if dragging {
-        body = body.radius(12.0).clip_rounded(12.0).border(1.0, t.line_strong);
+        body = body
+            .radius(14.0)
+            .clip_rounded(14.0)
+            .border(1.5, t.brand.alpha(0.55))
+            .shadow(6.0, 18.0, t.shadow)
+            .scale(1.03)
+            .motion(motion::SNAPPY);
     }
 
     // A one-second hold lifts the row into a reorder drag; a quicker press stays a tap.

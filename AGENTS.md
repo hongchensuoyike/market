@@ -83,7 +83,9 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 - Search is a page of its own with the bottom bar, not a layer over the list: it replaces the
   screen while open, and a tab press leaves it.
 - A row is reordered by a press held past one second and then dragged; the list reorders live
-  across row slots and saves on release. A quicker press still opens the K-line modal.
+  across row slots and saves on release. A quicker press still opens the K-line modal. When the
+  hold fires the row lifts with a brand border, a shadow and a grip badge where the quote was,
+  and the rest of the list dims, so the mode is visible before the first movement.
   `Ctrl+↑/↓` on a focused row is the keyboard and assistive-technology path.
 - Tapping a row opens the K-line modal for that row's own exchange and pair. It shows exactly
   five candle fields (open, high, low, close, volume) for the newest candle and a candle plot;
