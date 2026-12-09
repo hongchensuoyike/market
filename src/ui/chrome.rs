@@ -137,7 +137,7 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
 }
 
 /// One slot of the bottom bar: the geometry every child of it shares.
-fn slot(s: &State, t: &AppTheme, key: &'static str) -> El {
+fn slot(s: &State, key: &'static str) -> El {
     col()
         .key(key)
         .focusable(true)
@@ -147,8 +147,6 @@ fn slot(s: &State, t: &AppTheme, key: &'static str) -> El {
         .center()
         .gap(2.0)
         .radius(12.0)
-        .hover(t.surface_2)
-        .motion(motion::SNAPPY)
 }
 
 fn nav_button(
@@ -160,7 +158,7 @@ fn nav_button(
     label: &'static str,
 ) -> El {
     let active = s.screen == screen;
-    slot(s, t, key)
+    slot(s, key)
         .role("tab")
         .label(label)
         .checked(active)
@@ -189,7 +187,7 @@ fn markets_action(s: &State, t: &AppTheme) -> El {
             icons::search(metrics::MENU_ICON, t.muted),
         )
     };
-    let button = slot(s, t, "menu/markets-action")
+    let button = slot(s, "menu/markets-action")
         .role("button")
         .label(action)
         .child(icon)
