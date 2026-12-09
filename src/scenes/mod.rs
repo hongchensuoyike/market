@@ -12,6 +12,7 @@ pub const SCENES: &[Scene] = &[
     ("watchlist", watchlist),
     ("watchlist-empty", empty),
     ("watchlist-error", error),
+    ("watchlist-swipe", watchlist_swipe),
     ("watchlist-zh", watchlist_zh),
     ("search", search),
     ("search-empty", search_empty),
@@ -26,6 +27,18 @@ fn watchlist(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
     fill(s);
+}
+
+fn watchlist_swipe(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    let key = s.watched[0].key();
+    let _ = s.swipe.step(rune_kit::SwipeEvent::Open {
+        id: key,
+        side: rune_kit::SwipeSide::Trailing,
+        width: s.swipe.config().action_width,
+    });
 }
 
 fn watchlist_zh(s: &mut State) {

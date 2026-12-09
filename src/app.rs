@@ -292,6 +292,9 @@ impl State {
     }
 
     pub fn remove(&mut self, key: &str) {
+        if self.swipe.open_row().is_some_and(|(id, _)| id == key) {
+            let _ = self.swipe.close();
+        }
         self.watched.retain(|row| row.key() != key);
         self.quotes.remove(key);
         if self.watched.is_empty() {
@@ -302,6 +305,7 @@ impl State {
     }
 
     pub fn clear_watchlist(&mut self) {
+        let _ = self.swipe.close();
         self.watched.clear();
         self.quotes.clear();
         self.feed = FeedState::Idle;
@@ -505,6 +509,7 @@ impl State {
         self.hits.clear();
         self.search_errors.clear();
         self.clear_confirm = false;
+        self.swipe = SwipeState::new();
         self.mobile = cfg!(any(target_os = "android", target_os = "ios"));
         self.next_refresh = 0.0;
         self.last_refresh_at = None;

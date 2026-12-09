@@ -171,6 +171,186 @@ fn tapping_a_search_hit_adds_it_to_the_watchlist() {
 }
 
 #[test]
+fn swiping_a_row_left_reveals_delete_and_deletes_the_row() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "49856.41000000",
+        4.44,
+        1_800_000_000_000,
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    let open = |rt: &mut rune::Runtime<crate::app::State>| {
+        rt.touch(1, rune::TouchPhase::Started, x, y, 0.0);
+        rt.touch(1, rune::TouchPhase::Moved, x - 120.0, y, 0.25);
+        rt.touch(1, rune::TouchPhase::Ended, x - 120.0, y, 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.settle_all();
+    };
+    open(&mut rt);
+    assert!(rt.state.swipe.is_open(&"binance/BTCUSDT".to_string()));
+
+    let delete_key = "watchlist/swipe/binance/BTCUSDT-action-delete";
+    let [ax, _, aw, _] = rt.presented(delete_key).unwrap().0;
+    assert!((aw - 76.0).abs() < 0.5, "delete action width: {aw}");
+    assert!(ax + aw <= 390.0, "delete action inside the window: {ax}+{aw}");
+
+    let (ax, ay) = rt.find(delete_key).unwrap();
+    rt.pointer_down(ax, ay);
+    rt.pointer_up(ax, ay);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.watched.is_empty());
+}
+
+#[test]
+fn dragging_a_row_left_with_the_mouse_reveals_delete_and_deletes_the_row() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "49856.41000000",
+        4.44,
+        1_800_000_000_000,
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_move(x - 40.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(x - 120.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x - 120.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(
+        rt.state.swipe.is_open(&"binance/BTCUSDT".to_string()),
+        "open row: {:?}",
+        rt.state.swipe.phase()
+    );
+
+    let delete_key = "watchlist/swipe/binance/BTCUSDT-action-delete";
+    let [ax, _, aw, _] = rt.presented(delete_key).unwrap().0;
+    assert!((aw - 76.0).abs() < 0.5, "delete action width: {aw}");
+    assert!(ax + aw <= 390.0, "delete action inside the window: {ax}+{aw}");
+
+    let (ax, ay) = rt.find(delete_key).unwrap();
+    rt.pointer_down(ax, ay);
+    rt.pointer_up(ax, ay);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.watched.is_empty());
+}
+
+#[test]
+fn opening_one_row_closes_the_previous_row() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let btc = "binance/BTCUSDT".to_string();
+    let eth = "binance/ETHUSDT".to_string();
+    let btc_content = "watchlist/swipe/binance/BTCUSDT-content";
+    let closed_x = rt.presented(btc_content).unwrap().0[0];
+    let (bx, by) = rt.find("row/binance/BTCUSDT").unwrap();
+    let (ex, ey) = rt.find("row/binance/ETHUSDT").unwrap();
+
+    let drag = |rt: &mut rune::Runtime<crate::app::State>, x: f32, y: f32| {
+        rt.pointer_down(x, y);
+        rt.pointer_move(x - 40.0, y);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_move(x - 120.0, y);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(x - 120.0, y);
+        rt.frame(1.0 / 60.0);
+        for _ in 0..90 {
+            rt.frame(1.0 / 60.0);
+        }
+        rt.settle_all();
+    };
+
+    drag(&mut rt, bx, by);
+    assert!(rt.state.swipe.is_open(&btc));
+    let open_x = rt.presented(btc_content).unwrap().0[0];
+    assert!((open_x - (closed_x - 76.0)).abs() < 1.0, "content at {open_x}");
+
+    drag(&mut rt, ex, ey);
+    assert!(rt.state.swipe.is_open(&eth));
+    assert!(!rt.state.swipe.is_open(&btc));
+    let closed_again = rt.presented(btc_content).unwrap().0[0];
+    assert!((closed_again - closed_x).abs() < 1.0, "content at {closed_again}");
+}
+
+#[test]
+fn right_clicking_a_row_offers_delete() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "49856.41000000",
+        4.44,
+        1_800_000_000_000,
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    let (mx, my) = rt.find("delete").unwrap();
+    rt.pointer_down(mx, my);
+    rt.pointer_up(mx, my);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.watched.is_empty());
+}
+
+#[test]
 fn the_search_sheet_closes_with_escape() {
     let mut state = crate::app::State::default();
     state.scene_state();
