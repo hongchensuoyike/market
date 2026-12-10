@@ -330,7 +330,7 @@ fn plots(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         .h(PLOT_H)
         .radius(12.0)
         .fill(t.sunken)
-        .clip_soft(12.0)
+        .clip_rounded(12.0)
         .child(
             canvas_with({
                 let candles = candles.clone();
@@ -352,7 +352,7 @@ fn plots(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         .h(VOL_H)
         .radius(12.0)
         .fill(t.sunken)
-        .clip_soft(12.0)
+        .clip_rounded(12.0)
         .child(
             canvas_with({
                 let candles = candles.clone();
