@@ -853,6 +853,36 @@ fn a_tablet_keeps_the_phone_column_centred_and_lets_only_the_height_grow() {
 }
 
 #[test]
+fn a_tablet_chart_dims_the_phone_column_and_not_the_screen() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.mobile = true;
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(24),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (800.0, 1200.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    // No band to cover: the scrim is the 390 pt column, not the 800 pt slab around it.
+    let phone = rt.presented("phone").unwrap().0;
+    assert_eq!(rt.presented("chart/scrim").unwrap().0, phone);
+    let [panel_x, _, panel_w, _] = rt.presented("chart/panel").unwrap().0;
+    assert!(
+        panel_x > phone[0] && panel_x + panel_w < phone[0] + phone[2],
+        "the panel stays on the column: {panel_x}+{panel_w} vs {phone:?}"
+    );
+}
+
+#[test]
 fn the_clear_confirmation_is_a_modal_dialog_with_a_focus_trap() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
@@ -1414,13 +1444,53 @@ fn the_chart_panel_is_ninety_percent_wide_and_centred() {
     let [x, y, w, h] = rt.presented("chart/panel").unwrap().0;
     assert!((w - 351.0).abs() < 0.5, "90% of the 390 pt phone: {w}");
     assert!((x - (390.0 - w) / 2.0).abs() < 0.5, "centred horizontally: {x}");
-    // The phone column starts under the 32 pt titlebar: 32 + 844 / 2.
+    // The scrim spans the window, band included, so the panel centres on 876 / 2.
     assert!(
-        (y + h / 2.0 - 454.0).abs() < 0.5,
+        (y + h / 2.0 - 438.0).abs() < 0.5,
         "centred vertically: {y}+{h}/2"
     );
     assert!(rt.presented("chart/plot").is_some());
     assert!(rt.presented("chart/interval/day").is_some());
+}
+
+#[test]
+fn the_chart_scrim_dims_the_titlebar_band_too() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(24),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [band_x, band_y, band_w, band_h] = rt.presented("window/titlebar").unwrap().0;
+    let [x, y, w, h] = rt.presented("chart/scrim").unwrap().0;
+    assert_eq!((x, y, w, h), (0.0, 0.0, 390.0, 876.0), "the scrim is the window");
+    assert!(
+        x <= band_x && y <= band_y && x + w >= band_x + band_w && y + h >= band_y + band_h,
+        "the scrim covers the band: {x},{y},{w},{h} vs band {band_x},{band_y},{band_w},{band_h}"
+    );
+    // Dimming the band means the panel is painted after it, not between band and page.
+    let [_, panel_y, _, panel_h] = rt.presented("chart/panel").unwrap().0;
+    assert!(panel_y > band_y + band_h, "the panel sits below the band");
+    assert!(panel_y + panel_h < y + h, "the panel is inside the window");
+
+    // The band is under the scrim, so a press on it dismisses the sheet like the page's
+    // empty space does — it never reaches the band's own controls.
+    rt.pointer_down(band_x + band_w * 0.5, band_y + band_h * 0.5);
+    rt.pointer_up(band_x + band_w * 0.5, band_y + band_h * 0.5);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.chart.is_none(), "a press on the band dismisses the sheet");
 }
 
 #[test]

@@ -284,7 +284,9 @@ What makes a lookup fast:
 - `.sticky_top/.sticky_bottom/.sticky_left` pin during paint and hit testing without re-laying out.
 - Popovers use `.anchored*`, not `absolute`. A full-screen layer you own (search sheet, scrim,
   dialog) is `.absolute(0.0, 0.0).w_full().h_full()` as a sibling of the screen — a bare `el()`
-  root stacks children at the origin.
+  root stacks children at the origin. On desktop the layer hangs off the window root, so a modal
+  scrim dims the titlebar band too; a tablet and a phone attach it to the 390 pt column, so a
+  dialog sizes to the column and not to the slab.
 - A `row()` of grown cards needs `.items_start()` and `.min_w(0.0)` on each card, or flex sizing
   lets them overlap.
 

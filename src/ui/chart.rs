@@ -48,8 +48,9 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
         .fill(t.surface)
         .border(1.0, t.line)
         .shadow(12.0, 34.0, t.shadow)
+        // A whole-window modal: the scrim hangs off the window root on desktop, so the band
+        // it dims is inert like the page under it.
         .modal(true, |s: &mut State| s.close_chart())
-        .modal_scope("phone")
         .on_escape(|s: &mut State, _| s.close_chart())
         .child(head(s, t, chart))
         .child(intervals(s, t))

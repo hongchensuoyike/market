@@ -1,5 +1,6 @@
 //! The root view: the fixed phone column, its desktop titlebar, and the floating layers.
-//! Layers live inside the phone, so an open sheet never covers the desktop titlebar band.
+//! A layer covers the surface it is attached to, so on desktop it hangs off the window root
+//! and dims the band too.
 
 use rune::{Cx, El, col, row, text};
 
@@ -29,14 +30,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         layers.push(ui::chart::sheet(s, &t));
     }
     if s.clear_confirm {
-        // The kit dialog mounts its own scrim and panel: the phone gets both.
+        // The kit dialog mounts its own scrim and panel: the surface gets both.
         layers.extend(clear_dialog(&t));
     }
-    let phone = col()
-        .key("phone")
-        .fill(t.bg)
-        .child(screen)
-        .children(layers);
+    // The page alone: the branch that owns the surface attaches the layers, because a layer's
+    // `.absolute(0.0, 0.0).w_full().h_full()` covers exactly its parent.
+    let phone = col().key("phone").fill(t.bg).child(screen);
 
     if titlebar {
         // The desktop window: the phone's 390 pt width, the height the user gives it. The root
@@ -56,6 +55,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             })
             .child(ui::titlebar(cx.chrome_insets(), &t, maximized))
             .child(phone.w_full().grow(1.0).min_h(0.0))
+            // The layers hang off the root, which spans the band and the page: a layer
+            // parented to the phone would leave the band undimmed and clickable while the
+            // sheet above the page is modal.
+            .children(layers)
     } else if phone_column {
         // A tablet portrait or landscape: the same column as the desktop window, centred, with
         // only the height following the screen.
@@ -65,7 +68,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .h_full()
             .items_center()
             .fill(t.bg)
-            .child(phone.w(metrics::PHONE_W).h_full())
+            .child(phone.w(metrics::PHONE_W).h_full().children(layers))
     } else {
         // A phone runs edge to edge: the window includes the status and navigation bars, and the
         // page fills all of it. The platform safe area is never applied — the phone-top setting
@@ -77,7 +80,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .w_full()
             .h_full()
             .fill(t.bg)
-            .child(phone.w_full().h_full())
+            .child(phone.w_full().h_full().children(layers))
     }
 }
 
