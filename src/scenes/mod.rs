@@ -1,6 +1,6 @@
 //! Offline fixtures for headless screenshots. No network, no real preferences, fixed time.
 
-use crate::app::{ChartPhase, FeedState, SearchPhase, State};
+use crate::app::{ChartPhase, FeedState, ListMode, SearchPhase, State};
 use crate::i18n;
 use crate::model::{Candle, ExchangeId, FetchError, Interval, SearchHit, Watched};
 
@@ -17,7 +17,10 @@ pub const SCENES: &[Scene] = &[
     ("watchlist-error", error),
     ("watchlist-swipe", watchlist_swipe),
     ("watchlist-reorder", watchlist_reorder),
+    ("watchlist-drag", watchlist_drag),
+    ("watchlist-delete", watchlist_delete),
     ("watchlist-zh", watchlist_zh),
+    ("watchlist-delete-zh", watchlist_delete_zh),
     ("watchlist-stocks", watchlist_stocks),
     ("watchlist-indices", watchlist_indices),
     ("chart", chart),
@@ -62,6 +65,27 @@ fn watchlist_reorder(s: &mut State) {
     fill(s);
     let key = s.watched[1].key();
     s.begin_reorder(&key);
+}
+
+fn watchlist_drag(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.set_list_mode(ListMode::Reorder);
+}
+
+fn watchlist_delete(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.set_list_mode(ListMode::Delete);
+}
+
+fn watchlist_delete_zh(s: &mut State) {
+    i18n::set_locale(1);
+    s.scene_state();
+    fill(s);
+    s.set_list_mode(ListMode::Delete);
 }
 
 fn watchlist_zh(s: &mut State) {

@@ -108,10 +108,16 @@ fn okx_metadata_keeps_live_symbols_and_tick_decimals() {
     assert_eq!(list[0].decimals, 1);
 }
 #[test]
-fn the_bottom_tabs_switch_screens_in_a_fixed_order() {
+fn the_bottom_bar_has_two_tabs_and_the_watchlist_bar_opens_search() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "50100.82000000",
+        5.62,
+        1_800_000_000_000,
+    );
     let mut rt = rune::Runtime::new(
         state,
         crate::view::view,
@@ -121,26 +127,34 @@ fn the_bottom_tabs_switch_screens_in_a_fixed_order() {
     rt.frame(0.0);
     rt.settle_all();
 
+    // Search is a page, but not a tab of its own.
+    assert!(rt.find("menu/search").is_none(), "search has no bottom slot");
     let (watch_x, _) = rt.find("menu/watchlist").unwrap();
-    let (search_x, _) = rt.find("menu/search").unwrap();
     let (settings_x, _) = rt.find("menu/settings").unwrap();
-    assert!(
-        watch_x < search_x && search_x < settings_x,
-        "search sits between watchlist and settings: {watch_x}, {search_x}, {settings_x}"
-    );
+    assert!(watch_x < settings_x, "two tabs, left to right");
 
-    for (key, screen) in [
-        ("menu/search", crate::app::Screen::Search),
-        ("menu/settings", crate::app::Screen::Settings),
-        ("menu/watchlist", crate::app::Screen::Watchlist),
-    ] {
-        let (x, y) = rt.find(key).unwrap();
-        rt.pointer_down(x, y);
-        rt.pointer_up(x, y);
-        rt.frame(1.0 / 60.0);
-        rt.settle_all();
-        assert_eq!(rt.state.screen, screen);
-    }
+    // The watchlist's own bar is the way in, and a tab is the way out.
+    let (x, y) = rt.find("watchlist/search").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.screen, crate::app::Screen::Search);
+    assert!(rt.presented("search/page").is_some());
+
+    let (x, y) = rt.find("menu/watchlist").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
+
+    let (x, y) = rt.find("menu/settings").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.screen, crate::app::Screen::Settings);
 }
 
 #[test]
@@ -937,22 +951,37 @@ fn mobile_content_starts_at_the_phone_top_setting_and_scrolls_under_the_status_b
     rt.set_safe_area([30.0, 0.0, 0.0, 0.0]);
     rt.frame(0.0);
     rt.settle_all();
-    let top_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
-    assert_eq!(
-        top_y,
-        crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + crate::theme::metrics::PAD,
-        "content starts at the phone-top setting plus the page inset"
-    );
 
-    rt.wheel(195.0, 400.0, -200.0);
+    // The control bar is the fixed header: it holds the phone-top band, and the list starts
+    // right under it instead of under the clock.
+    let bar_y = rt.presented("watchlist/top").unwrap().0[1];
+    assert_eq!(
+        bar_y,
+        crate::prefs::DEFAULT_PHONE_TOP_PAD as f32,
+        "the bar starts at the phone-top setting"
+    );
+    let [_, body_y, _, _] = rt.presented("body").unwrap().0;
+    let top_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
+    assert!(
+        (top_y - body_y).abs() < 1.0,
+        "the list starts under the bar: {top_y} vs {body_y}"
+    );
+    assert!(body_y > bar_y + 34.0, "the bar has its own height: {body_y}");
+
+    rt.wheel(195.0, 500.0, -200.0);
     for _ in 0..20 {
         rt.frame(1.0 / 60.0);
     }
     rt.settle_all();
     let scrolled_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
     assert!(
-        scrolled_y < 30.0,
-        "rows scroll into the status band instead of stopping below it: {scrolled_y}"
+        scrolled_y < top_y - 100.0,
+        "the rows scroll: {scrolled_y} vs {top_y}"
+    );
+    assert_eq!(
+        rt.presented("watchlist/top").unwrap().0[1],
+        bar_y,
+        "the bar stays put while the list scrolls"
     );
 }
 
@@ -1027,7 +1056,7 @@ fn layout_values_clamp_to_their_range() {
 }
 
 #[test]
-fn the_search_tab_is_a_page_with_the_bar_and_a_tab_leaves_it() {
+fn the_search_page_keeps_the_bar_and_a_tab_leaves_it() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
@@ -1046,7 +1075,7 @@ fn the_search_tab_is_a_page_with_the_bar_and_a_tab_leaves_it() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let (x, y) = rt.find("menu/search").unwrap();
+    let (x, y) = rt.find("watchlist/search").unwrap();
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
@@ -1124,7 +1153,7 @@ fn a_phone_search_page_keeps_the_field_under_the_status_band() {
 }
 
 #[test]
-fn the_search_tab_puts_the_caret_in_the_field() {
+fn opening_search_puts_the_caret_in_the_field() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
@@ -1137,69 +1166,27 @@ fn the_search_tab_puts_the_caret_in_the_field() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let (x, y) = rt.find("menu/search").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-
-    // Typing reaches the field without a second tap on it.
-    rt.paste("BTC");
-    rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.query.text, "BTC");
-}
-
-#[test]
-fn the_search_tab_returns_to_the_first_result() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    state.screen = crate::app::Screen::Search;
-    state.query = rune::TextEdit::new("C");
-    state.search_phase = crate::app::SearchPhase::Ready;
-    state.hits = (0..30)
-        .map(|i| crate::model::SearchHit {
-            exchange: ExchangeId::Binance,
-            symbol: format!("C{i}USDT"),
-            base: format!("C{i}"),
-            quote: "USDT".into(),
-            name: String::new(),
-        })
-        .collect();
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-    let top_y = rt.presented("search/hit/binance/C0USDT").unwrap().0[1];
-
-    // The results scroll: the first hit leaves the viewport.
-    rt.wheel(195.0, 500.0, -600.0);
-    for _ in 0..20 {
-        rt.frame(1.0 / 60.0);
-    }
-    rt.settle_all();
-    let scrolled_y = rt.presented("search/hit/binance/C0USDT").unwrap().0[1];
-    assert!(
-        scrolled_y < top_y - 100.0,
-        "the wheel scrolled the results: {scrolled_y} vs {top_y}"
-    );
-
-    // A press on the tab already on screen is the page's gesture: back to the first result.
-    let (x, y) = rt.find("menu/search").unwrap();
+    // An empty list has no control bar: its empty state is the way into search.
+    assert!(rt.find("watchlist/top").is_none());
+    let (x, y) = rt.find("watchlist/empty-search").unwrap();
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
     assert_eq!(rt.state.screen, crate::app::Screen::Search);
-    let back_y = rt.presented("search/hit/binance/C0USDT").unwrap().0[1];
-    assert!(
-        (back_y - top_y).abs() < 1.0,
-        "the first result is back where it started: {back_y} vs {top_y}"
-    );
+
+    // Typing reaches the field without a second tap on it.
+    rt.paste("BTC");
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.query.text, "BTC");
+
+    // The close button beside the field leaves the page, as Esc and a tab do.
+    let (x, y) = rt.find("search/close").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
 }
 
 #[test]
@@ -2178,4 +2165,181 @@ fn live_stock_apis_answer() {
         .unwrap();
     assert!(years.len() >= 3, "nasdaq years: {}", years.len());
     assert!(crate::model::format_date(years[0].time_ms).ends_with("-01-01"));
+}
+
+#[test]
+fn the_watchlist_bar_keeps_one_edit_mode_at_a_time() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "50100.82000000",
+        5.62,
+        1_800_000_000_000,
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let press = |rt: &mut rune::Runtime<crate::app::State>, key: &str| {
+        let (x, y) = rt.find(key).unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.settle_all();
+    };
+
+    press(&mut rt, "watchlist/drag-mode");
+    assert_eq!(rt.state.mode, crate::app::ListMode::Reorder);
+
+    press(&mut rt, "watchlist/delete-mode");
+    assert_eq!(
+        rt.state.mode,
+        crate::app::ListMode::Delete,
+        "the second button replaces the first mode"
+    );
+
+    press(&mut rt, "watchlist/delete-mode");
+    assert_eq!(rt.state.mode, crate::app::ListMode::None, "pressed again it is off");
+
+    // Leaving the page for search drops the mode with it.
+    press(&mut rt, "watchlist/drag-mode");
+    press(&mut rt, "watchlist/search");
+    assert_eq!(rt.state.screen, crate::app::Screen::Search);
+    assert_eq!(rt.state.mode, crate::app::ListMode::None);
+}
+
+#[test]
+fn the_drag_mode_moves_a_row_without_a_hold() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [
+        ("BTCUSDT", "BTC"),
+        ("ETHUSDT", "ETH"),
+        ("SOLUSDT", "SOL"),
+    ] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.state.set_list_mode(crate::app::ListMode::Reorder);
+    rt.invalidate();
+    rt.frame(0.0);
+    rt.settle_all();
+
+    // The quote slot becomes a grip badge, so the row reads as draggable before it moves.
+    let [gx, _, gw, _] = rt
+        .presented("watchlist/drag-slot/binance/BTCUSDT")
+        .unwrap()
+        .0;
+    assert!(
+        (gx + gw - (390.0 - crate::theme::metrics::PAD)).abs() < 1.0,
+        "the grip takes the price's trailing slot: {}..{}",
+        gx,
+        gx + gw
+    );
+
+    // A drag from rest: no 200 ms hold, the first travel moves the row.
+    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_move(x, y + 70.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.reorder.is_some(), "the row lifts on the move alone");
+    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
+    assert_eq!(rt.state.watched[1].key(), "binance/BTCUSDT");
+
+    rt.pointer_up(x, y + 70.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.reorder.is_none());
+    assert_eq!(rt.state.prefs.watched[0].key(), "binance/ETHUSDT");
+
+    // In the mode a row press is the drag gesture, never the K-line modal.
+    let (x, y) = rt.find("row/binance/SOLUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.chart.is_none(), "no modal from an edit-mode press");
+    assert_eq!(rt.state.mode, crate::app::ListMode::Reorder, "the mode stays on");
+}
+
+#[test]
+fn the_delete_mode_puts_a_delete_button_where_the_price_was() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.state.set_list_mode(crate::app::ListMode::Delete);
+    rt.invalidate();
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [x, y, w, h] = rt.presented("watchlist/delete/binance/BTCUSDT").unwrap().0;
+    assert!(
+        (x + w - (390.0 - crate::theme::metrics::PAD)).abs() < 1.0,
+        "the delete button takes the price's trailing slot: {}..{}",
+        x,
+        x + w
+    );
+    assert!(h < crate::prefs::DEFAULT_ROW_H as f32, "a control inside the row, not the row");
+
+    // A press anywhere else on a row is not the K-line modal in this mode.
+    let (rx, ry) = rt.find("row/binance/ETHUSDT").unwrap();
+    rt.pointer_down(rx, ry);
+    rt.pointer_up(rx, ry);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.chart.is_none());
+
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(rt.state.watched.len(), 1);
+    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
+
+    // The last delete leaves nothing to edit, so the mode ends itself.
+    let (x, y) = rt.find("watchlist/delete/binance/ETHUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.watched.is_empty());
+    assert_eq!(rt.state.mode, crate::app::ListMode::None);
+    assert!(rt.find("watchlist/delete-mode").is_none(), "an empty list has no edit buttons");
 }

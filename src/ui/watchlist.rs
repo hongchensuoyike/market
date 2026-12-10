@@ -14,9 +14,9 @@ use rune_kit::{
     SwipeAction, SwipeActions, SwipeEvent, SwipeRowBounds,
 };
 
-use crate::app::{Screen, State};
+use crate::app::{ListMode, Screen, State};
 use crate::model::Watched;
-use crate::theme::AppTheme;
+use crate::theme::{AppTheme, metrics};
 use crate::ui::{self, icons};
 
 const KEPT_ROWS: usize = 256;
@@ -55,11 +55,93 @@ pub fn watchlist(s: &State, t: &AppTheme) -> El {
                 ),
             ))
     } else {
-        ui::body(s, vec![list(s, t)])
+        // The control bar is the page's fixed header, so the list starts right under it.
+        ui::body_fixed(vec![list(s, t)])
     };
 
     let foot = ui::feed_footer(t, "watchlist", s.feed_error());
-    ui::screen(s, t, None, body, foot)
+    // An empty list has nothing to edit: its own empty state carries the way into search.
+    let top = (!s.watched.is_empty()).then(|| top_bar(s, t));
+    let page = ui::screen(s, t, top, body, foot);
+    // The bar is a fixed header, so the page holds the status band itself (the absolute
+    // phone-top setting) instead of letting the rows scroll under the clock.
+    if s.mobile { page.pt(s.phone_top_inset()) } else { page }
+}
+
+/// The watchlist's control bar: the two edit toggles on the left, search on the right. It
+/// exists only over a list worth editing; an empty watchlist offers search in its place.
+fn top_bar(s: &State, t: &AppTheme) -> El {
+    // The 12 pt unit on top and at the sides, none below: the list's own row height is the
+    // space between the bar and the first row.
+    let mut bar = row()
+        .key("watchlist/top")
+        .w_full()
+        .px(metrics::PAD)
+        .pt(metrics::PAD)
+        .gap(8.0)
+        .center_y()
+        .fill(t.bg);
+    bar = bar
+        .child(mode_button(
+            s,
+            t,
+            "watchlist/drag-mode",
+            ListMode::Reorder,
+            crate::t!("watchlist.mode_reorder"),
+            icons::grip(
+                15.0,
+                if s.mode == ListMode::Reorder {
+                    t.brand
+                } else {
+                    t.muted
+                },
+            ),
+        ))
+        .child(mode_button(
+            s,
+            t,
+            "watchlist/delete-mode",
+            ListMode::Delete,
+            crate::t!("watchlist.mode_delete"),
+            icons::trash(
+                15.0,
+                if s.mode == ListMode::Delete {
+                    t.brand
+                } else {
+                    t.muted
+                },
+            ),
+        ));
+    bar.child(el().grow(1.0)).child(
+        ui::soft_icon(
+            t,
+            "watchlist/search",
+            crate::t!("nav.search"),
+            icons::search(15.0, t.muted),
+            false,
+            |s: &mut State, tx: &mut Tx| s.set_screen(Screen::Search, tx),
+        )
+        .size(30.0, 30.0)
+        .radius(15.0),
+    )
+}
+
+/// One edit toggle: brand-filled while its mode is on, plain otherwise.
+fn mode_button(
+    s: &State,
+    t: &AppTheme,
+    key: &'static str,
+    mode: ListMode,
+    label: &'static str,
+    icon: El,
+) -> El {
+    ui::soft_icon(t, key, label, icon, s.mode == mode, move |s: &mut State| {
+        s.set_list_mode(mode)
+    })
+    .size(30.0, 30.0)
+    .radius(15.0)
+    .role("switch")
+    .checked(s.mode == mode)
 }
 
 fn list(s: &State, t: &AppTheme) -> El {
@@ -88,15 +170,12 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
     let title = watched.title();
     let mut content = row()
         .key(format!("row/{key}"))
-        .role("button")
-        .label(crate::tf!("chart.view", &[("pair", &title)]))
         .focusable(true)
         .w_full()
         .h(s.row_h())
         .gap(12.0)
         .center_y()
         .motion(motion::SNAPPY)
-        .on_press(move |s: &mut State| s.open_chart(press.clone()))
         .on_key_handler(KeyHandler::from_erased(
             move |state: StateAccess<'_>, ev: &KeyEvent, _| {
                 let Some(state) = state.cast::<State>() else {
@@ -140,9 +219,22 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         )
         .child(if dragging {
             drag_handle(t, &key)
+        } else if s.mode == ListMode::Reorder {
+            mode_grip(t, &key)
+        } else if s.mode == ListMode::Delete {
+            delete_button(t, &key, &title)
         } else {
             ui::quote_cell(t, s.quotes.get(&key), s.up_color())
         });
+
+    // The plain list's row is the K-line control; an edit mode owns the press for its drag or
+    // its delete, so the row itself does nothing.
+    if s.mode == ListMode::None {
+        content = content
+            .role("button")
+            .label(crate::tf!("chart.view", &[("pair", &title)]))
+            .on_press(move |s: &mut State| s.open_chart(press.clone()));
+    }
 
     let up_key = key.clone();
     let down_key = key.clone();
@@ -193,6 +285,61 @@ fn drag_handle(t: &AppTheme, key: &str) -> El {
         .child(icons::grip(17.0, t.on_brand))
 }
 
+/// The drag mode's trailing control: a handle where the quote sits, so the row reads as
+/// draggable before it moves. The whole row is the target; this is the badge that says so.
+fn mode_grip(t: &AppTheme, key: &str) -> El {
+    row()
+        .key(format!("watchlist/drag-slot/{key}"))
+        .size(36.0, 36.0)
+        .radius(12.0)
+        .center()
+        .fill(t.brand_soft)
+        .a11y_hidden()
+        .role("presentation")
+        .child(icons::grip(17.0, t.brand))
+}
+
+/// The batch-delete mode's trailing control: the row's own delete, where the quote sits in
+/// the plain list.
+fn delete_button(t: &AppTheme, key: &str, title: &str) -> El {
+    let press_key = key.to_owned();
+    row()
+        .key(format!("watchlist/delete/{key}"))
+        .role("button")
+        .label(crate::tf!("watchlist.delete", &[("pair", &title)]))
+        .focusable(true)
+        .size(36.0, 36.0)
+        .radius(12.0)
+        .center()
+        .fill(t.danger_soft)
+        .hover(t.danger.alpha(0.22))
+        .press(t.danger.alpha(0.30))
+        .motion(motion::SNAPPY)
+        .on_press(move |s: &mut State| s.remove(&press_key))
+        .child(icons::trash(17.0, t.danger))
+}
+
+/// The drag mode's gesture: the finger moves the row from where it lands. The reorder starts
+/// at the first travel, not at the press, so a tap neither lifts a row nor dims the list.
+fn reorder_drag(key: String) -> DragHandler {
+    DragHandler::from_erased(move |state: StateAccess<'_>, d: &mut Drag, _| {
+        let Some(state) = state.cast::<State>() else {
+            return;
+        };
+        match d.phase {
+            Phase::Down => {}
+            Phase::Move => {
+                if state.reorder.is_none() {
+                    state.begin_reorder(&key);
+                }
+                state.drag_reorder(d.dy);
+            }
+            Phase::Up if d.cancelled() => state.cancel_reorder(),
+            Phase::Up => state.end_reorder(),
+        }
+    })
+}
+
 /// A row that reveals its trailing action tray under a horizontal drag. Unlike the kit's
 /// `SwipeRow` (touch only), a mouse drag works too, so the desktop window gets the same gesture.
 fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, dragging: bool) -> El {
@@ -201,6 +348,8 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
     let action_w = s.swipe.config().action_width;
     let slot = live_slot(&swipe_key);
     let open = s.swipe.is_open(&key);
+    // An edit mode replaces the tray and the sideways swipe: the press is the mode's.
+    let editing = s.mode != ListMode::None;
 
     if !s.swipe.is_dragging(&key) {
         slot.dragging.set(false);
@@ -247,8 +396,8 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
     root = root.on_layout_any(move |rect, _| layout_slot.rect.set(rect));
 
     // While a row is lifted for reordering its delete tray would peek through the rounded
-    // corners, and the gesture cannot swipe anyway.
-    if !dragging {
+    // corners, and the gesture cannot swipe anyway. An edit mode has no tray either.
+    if !dragging && !editing {
         root = root.child(
             row()
                 .key(format!("{swipe_key}-trailing-tray"))
@@ -370,7 +519,12 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
 
     // The row content owns the swipe drag, so a press that starts moving before the hold
     // threshold still reaches the long press on the body; a claimed axis used to win first.
-    let content = content.touch_drag_axis(true).on_drag_handler(drag_handler);
+    // In the drag mode the finger moves the row from where it lands instead: no hold, no swiping.
+    let content = match s.mode {
+        ListMode::Reorder => content.touch_drags_at_once().on_drag_handler(reorder_drag(key.clone())),
+        ListMode::Delete => content,
+        ListMode::None => content.touch_drag_axis(true).on_drag_handler(drag_handler),
+    };
     let mut body = el()
         .key(swipe_content_key(&swipe_key))
         .w_full()
@@ -391,12 +545,12 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
             .motion(motion::SNAPPY);
     }
 
-    // A short hold lifts the row into a reorder drag; a quicker press stays a tap.
-    let hold_key = key.clone();
-    body = body
-        .long_press_delay(Duration::from_millis(200))
-        .on_long_press_drag_handler(DragHandler::from_erased(
-            move |state: StateAccess<'_>, d: &mut Drag, _| {
+    // A short hold lifts the row into a reorder drag; a quicker press stays a tap. The drag
+    // mode already drags at once, so it has no hold to combine with.
+    if s.mode == ListMode::None {
+        let hold_key = key.clone();
+        body = body.long_press_delay(Duration::from_millis(200)).on_long_press_drag_handler(
+            DragHandler::from_erased(move |state: StateAccess<'_>, d: &mut Drag, _| {
                 let Some(state) = state.cast::<State>() else {
                     return;
                 };
@@ -408,8 +562,9 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
                     Phase::Up if d.cancelled() => state.cancel_reorder(),
                     Phase::Up => state.end_reorder(),
                 }
-            },
-        ));
+            }),
+        );
+    }
 
     let menu_key = key.clone();
     body = body.on_secondary_press_local_handler(PointerHandler::from_erased(

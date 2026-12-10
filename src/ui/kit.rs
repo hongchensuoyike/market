@@ -49,6 +49,16 @@ pub fn divider(t: &AppTheme) -> El {
 /// padding.
 pub fn body(s: &State, children: impl IntoIterator<Item = El>) -> El {
     let inset = if s.mobile { s.phone_top_inset() } else { 0.0 };
+    scroll_body(inset, metrics::PAD + inset, children)
+}
+
+/// A body under a page's own fixed header: the header already holds the phone-top band, so
+/// the content starts right under it and no fade is needed.
+pub fn body_fixed(children: impl IntoIterator<Item = El>) -> El {
+    scroll_body(0.0, 0.0, children)
+}
+
+fn scroll_body(inset: f32, top: f32, children: impl IntoIterator<Item = El>) -> El {
     let viewport = col()
         .key("body")
         .w_full()
@@ -61,11 +71,11 @@ pub fn body(s: &State, children: impl IntoIterator<Item = El>) -> El {
                 .w_full()
                 .gap(metrics::PAD)
                 .px(metrics::PAD)
-                .pt(metrics::PAD + inset)
+                .pt(top)
                 .pb(metrics::PAD + 8.0)
                 .children(children),
         );
-    if s.mobile {
+    if inset > 0.0 {
         viewport.scroll_edge_fade(inset.max(20.0))
     } else {
         viewport
@@ -182,17 +192,14 @@ pub fn quote_cell(t: &AppTheme, quote: Option<&Quote>, red_up: bool) -> El {
         .child(text(label).font(CAPTION).color(color))
 }
 
-pub fn soft_icon<F>(
+pub fn soft_icon<M>(
     t: &AppTheme,
     key: &str,
     label: impl Into<String>,
     icon: El,
     filled: bool,
-    on: F,
-) -> El
-where
-    F: Fn(&mut crate::app::State) + 'static,
-{
+    on: impl rune::IntoPressHandler<M>,
+) -> El {
     let label = label.into();
     row()
         .key(key)

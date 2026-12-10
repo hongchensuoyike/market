@@ -59,6 +59,17 @@ pub struct ChartOutcome {
     pub result: Result<Vec<Candle>, FetchError>,
 }
 
+/// The watchlist's top-bar edit mode. At most one at a time; `None` is the plain list.
+/// Reorder makes every row drag freely under the finger without a hold, delete puts a delete
+/// button where the quote is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ListMode {
+    #[default]
+    None,
+    Reorder,
+    Delete,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SearchPhase {
     Idle,
@@ -105,6 +116,8 @@ pub struct State {
 
     pub clear_confirm: bool,
     pub swipe: SwipeState<String>,
+    /// The watchlist's edit mode: the plain list, free drag reordering, or batch delete.
+    pub mode: ListMode,
     /// The row being dragged to a new position, if any.
     pub reorder: Option<Reorder>,
     /// The bundled coin logos, decoded off-thread on first sight.
@@ -145,6 +158,7 @@ impl Default for State {
             search_errors: Vec::new(),
             clear_confirm: false,
             swipe: SwipeState::new(),
+            mode: ListMode::None,
             reorder: None,
             coin_icons: CoinIcons::default(),
             is_scene: false,
@@ -285,17 +299,21 @@ impl State {
         }
         if self.screen == screen {
             // A press on the tab of the page already on screen is that page's own gesture:
-            // the watchlist returns to its first row and asks for fresh quotes, search
-            // returns to its first result and the field, and settings returns to its first
-            // card.
+            // the watchlist returns to its first row and asks for fresh quotes, and settings
+            // returns to its first card.
             match screen {
                 Screen::Watchlist => self.watchlist_top(tx),
-                Screen::Search => self.search_top(tx),
+                // Search has no slot of its own in the bar; settings returns to its first card.
+                Screen::Search => {}
                 Screen::Settings => Self::settings_top(tx),
             }
             return;
         }
         self.screen = screen;
+        // The edit mode belongs to the watchlist page alone.
+        if screen != Screen::Watchlist {
+            self.mode = ListMode::None;
+        }
         // The search page exists to be typed into: entering it puts the caret in the field
         // (and raises the keyboard on a phone). The feed pages have nothing to focus.
         match screen {
@@ -309,18 +327,20 @@ impl State {
         }
     }
 
+    /// Flip one of the watchlist's edit modes: the same button pressed again returns to the
+    /// plain list, the other button replaces the mode.
+    pub fn set_list_mode(&mut self, mode: ListMode) {
+        // An open delete tray belongs to the plain list, and a held drag ends with its mode.
+        let _ = self.swipe.close();
+        self.reorder = None;
+        self.mode = if self.mode == mode { ListMode::None } else { mode };
+    }
+
     /// The bottom bar's watchlist slot while that tab is already on screen: back to the
     /// first row and a fresh set of quotes. A list that is already at its top still refreshes.
     pub fn watchlist_top(&mut self, tx: &mut Tx) {
         tx.scroll_to_y("body", 0.0);
         self.refresh_now(tx);
-    }
-
-    /// The bottom bar's search slot while that page is already on screen: back to the first
-    /// result and the field again. The page has no feed, so this is the scroll and focus alone.
-    pub fn search_top(&mut self, tx: &mut Tx) {
-        tx.scroll_to_y("search/body", 0.0);
-        tx.focus("search/input", false);
     }
 
     /// The bottom bar's settings slot while that tab is already on screen: back to the first
@@ -334,6 +354,10 @@ impl State {
         // The first press outside an open tray only hides it; the row under the finger must
         // not also open its chart.
         if self.dismiss_swipe() {
+            return;
+        }
+        // An edit mode owns the row: a press is a drag or a delete, never the K-line modal.
+        if self.mode != ListMode::None {
             return;
         }
         self.chart = Some(ChartState {
@@ -609,6 +633,8 @@ impl State {
         self.quotes.remove(key);
         if self.watched.is_empty() {
             self.feed = FeedState::Idle;
+            // Nothing left to edit: a mode with no rows would offer dead buttons.
+            self.mode = ListMode::None;
         }
         self.next_refresh = 0.0;
         self.persist();
@@ -616,6 +642,7 @@ impl State {
 
     pub fn clear_watchlist(&mut self) {
         let _ = self.swipe.close();
+        self.mode = ListMode::None;
         self.reorder = None;
         self.watched.clear();
         self.quotes.clear();
@@ -759,6 +786,7 @@ impl State {
         self.search_errors.clear();
         self.clear_confirm = false;
         self.swipe = SwipeState::new();
+        self.mode = ListMode::None;
         self.reorder = None;
         self.mobile = cfg!(any(target_os = "android", target_os = "ios"));
         self.next_refresh = 0.0;

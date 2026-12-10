@@ -24,15 +24,17 @@ pub fn page(s: &State, t: &AppTheme) -> El {
         field = field.trailing(clear_button(t));
     }
 
-    // The field is the page's whole header: leaving search is a tab press, as from any page.
-    // The field keeps the page inset on its own top and bottom, so the header is exactly
-    // one spacing unit tall around it.
+    // The field is the page's whole header, with the close button that leaves the page beside
+    // it: a tab press or Esc does the same. The field keeps the page inset on its own top and
+    // bottom, so the header is exactly one spacing unit tall around it.
     let top = row()
         .key("search/top")
         .w_full()
         .px(metrics::PAD)
         .pt(metrics::PAD)
         .pb(metrics::PAD)
+        .gap(metrics::PAD)
+        .center_y()
         .fill(t.bg)
         .child(
             field
@@ -40,7 +42,15 @@ pub fn page(s: &State, t: &AppTheme) -> El {
                 .key("search/input")
                 .grow(1.0)
                 .min_w(0.0),
-        );
+        )
+        .child(ui::soft_icon(
+            t,
+            "search/close",
+            crate::t!("common.close"),
+            icons::close(13.0, t.muted),
+            false,
+            |s: &mut State, tx: &mut rune::Tx| s.set_screen(Screen::Watchlist, tx),
+        ));
 
     let body = if s.query.text.trim().is_empty() {
         el().w_full().grow(1.0)

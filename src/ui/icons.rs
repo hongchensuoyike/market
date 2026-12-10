@@ -59,6 +59,10 @@ pub const TRASH_ICON: Icon = mark!(
     "trash",
     r#"<path d="M4.2 6.4h15.6M9.6 6.4V4.9a1.5 1.5 0 0 1 1.5-1.5h1.8a1.5 1.5 0 0 1 1.5 1.5v1.5"/><path d="M6.3 6.4l.85 12.1a2 2 0 0 0 2 1.9h5.7a2 2 0 0 0 2-1.9l.85-12.1"/>"#
 );
+/// A row's own delete control in the batch-delete mode.
+pub fn trash(size: f32, color: Color) -> El {
+    glyph(&TRASH_ICON, size, color)
+}
 
 const CLOSE: Icon = mark!(
     "close",

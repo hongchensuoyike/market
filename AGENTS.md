@@ -2,7 +2,8 @@
 
 A personal, read-only market viewer built with Rune (Rust GPU UI). It is a 390 × 844
 phone-shaped column on desktop, a full screen on a phone, and a fixed-width column on a tablet.
-Three tabs: Watchlist, Search and Settings. Crypto pairs come from the public Binance/OKX spot
+Two tabs, Watchlist and Settings; search is a page the watchlist's own bar opens. Crypto
+pairs come from the public Binance/OKX spot
 endpoints; US-listed shares, Chinese A-shares and share indices come from Eastmoney's public
 quote endpoints. Prices only: the app is a watchlist and an add control, not a place to read a
 coin's profile. No accounts, API keys, trading or secrets.
@@ -81,26 +82,36 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   and Settings arm none.
 - Adding is always an explicit add control on the row, never the row itself; the search page
   stays open after an add so several pairs can be added in a row.
-- The watchlist has no page header: the list starts at the top of the phone. A press on
-  its bottom-bar slot is the page's own gesture once the tab is already on screen: the list
-  returns to its first row and the feed refreshes now.
-  The search tab takes the same repeat press: the results return to their first row and the
-  field takes focus. The settings tab does the same: the page returns to its first card, and
-  nothing refreshes because it has no feed. From another tab the same press only switches.
+- The watchlist's control bar is its fixed header: the drag-mode and batch-delete toggles on
+  the left, search on the right. The bar belongs to the list, so an empty watchlist has none
+  (its empty state carries the way into search); one mode at a time, and the button pressed
+  again returns to the plain list. It keeps the 12 pt unit above and beside its 30 pt buttons
+  and none below: the first row's own height is the space under it. A
+  press on the watchlist's bottom-bar slot is the page's own gesture once that tab is already
+  on screen: the list returns to its first row and the feed refreshes now. The settings tab
+  does the same: the page returns to its first card, and nothing refreshes because it has no
+  feed. From another tab the same press only switches.
 - A phone draws edge to edge under the status bar. `prefs.phone_top_pad` is an absolute inset
-  from the window top (20-200 pt, default 50), carried inside each page's scroll as its first
-  padding with a scroll edge fade, so rows slide under the clock; never add the platform
-  safe area on any edge. The bottom bar sits flush with the bottom edge and is placed by
-  `bottom_bar_h` / `bottom_content_y` alone. A page with a fixed header (search) takes the
-  inset on the page itself.
-- Search is the second tab, a page of its own with the bottom bar, not a layer over the list:
-  its field is the page's fixed header (it takes the phone top inset through the page, not a
-  scroll), and a tab press leaves it like any other. Esc returns to the watchlist.
-- A row is reordered by a press held past 200 ms and then dragged; the list reorders live
-  across row slots and saves on release. A quicker press still opens the K-line modal. When the
-  hold fires the row lifts with a brand border, a shadow and a grip badge where the quote was,
-  and the rest of the list dims, so the mode is visible before the first movement.
-  `Ctrl+↑/↓` on a focused row is the keyboard and assistive-technology path.
+  from the window top (20-200 pt, default 50): a page without a header carries it inside its
+  scroll as its first padding with a scroll edge fade, so rows slide under the clock, and a
+  page with a fixed header (watchlist, search) takes it on the page itself; never add the
+  platform safe area on any edge. The bottom bar sits flush with the bottom edge and is placed
+  by `bottom_bar_h` / `bottom_content_y` alone.
+- Search is a page of its own, opened by the watchlist bar and closed by the close button
+  beside the field, a tab press or Esc — never a layer over the list and never a bottom-bar
+  slot of its own. Its field is the page's fixed header (it takes the phone top inset through
+  the page, not a scroll), and entering the page puts the caret in it; the field's own trailing
+  control clears the query, the one beside the field closes the page.
+- A row is reordered by a press held past 200 ms and then dragged, or in the drag mode by a
+  drag from where the finger lands — no hold needed, and the list cannot pan while the mode is
+  on. The list reorders live across row slots and saves on release; the drag starts at the
+  first travel, so a tap neither lifts a row nor dims the list. A lifted row grows a brand
+  border, a shadow and a grip badge where the quote was, and the rest of the list dims, so the
+  movement is visible. `Ctrl+↑/↓` on a focused row is the keyboard and assistive-technology
+  path, and a quicker press in the plain list still opens the K-line modal. The batch-delete
+  mode puts a delete button where each row's quote was, and the drag mode puts a grip badge
+  there, so a row says how it can be moved before it moves. An edit mode owns the row, so
+  pressing it opens no modal; the mode ends when the list is emptied or the watchlist is left.
 - Tapping a row opens the K-line modal for that row's own exchange and pair. Its header shows
   open/high/low/close and one row with turnover in the quote asset and volume in the base
   asset, each label on the same line as its figure. The body is a candle plot with one date

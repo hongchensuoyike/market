@@ -66,7 +66,8 @@ fn window_button(
 
 pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
     let bar_h = s.bottom_bar_h();
-    // Three plain tabs: every page keeps the bar, and each slot stands for its own page.
+    // Two tabs: every page keeps the bar, and each slot stands for its own page. Search is
+    // not a tab — the watchlist's own bar opens it.
     let content = row()
         .key("menu/content")
         .w_full()
@@ -89,21 +90,6 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
                 },
             ),
             crate::t!("nav.watchlist"),
-        ))
-        .child(nav_button(
-            s,
-            t,
-            "menu/search",
-            Screen::Search,
-            icons::search(
-                metrics::MENU_ICON,
-                if s.screen == Screen::Search {
-                    t.brand
-                } else {
-                    t.faint
-                },
-            ),
-            crate::t!("nav.search"),
         ))
         .child(nav_button(
             s,
