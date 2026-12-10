@@ -501,7 +501,9 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
         .max_w((if right { room_right } else { room_left }).max(48.0))
         .px(6.0)
         .radius(6.0)
-        .fill(t.surface)
+        // Frosted, not solid: the box sits among the candles, so they keep showing through.
+        .fill(t.surface.alpha(0.5))
+        .backdrop_blur(10.0)
         .border(1.0, t.line_strong)
         .shadow(1.0, 4.0, t.shadow)
         .center_y();
