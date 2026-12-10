@@ -25,7 +25,7 @@ migration is worth the churn.
 |---|---|---|---|
 | T1 | Clear-confirm dialog -> `Dialog` | **Do** | Focus trap, scrim, Escape, close, focus restore for free |
 | T2 | Desktop titlebar -> `WindowTitlebar` | **Do** | Window drag, double-click zoom, right-click window menu, chrome insets |
-| T3 | Search hit row -> `ListRow` | Optional | Less row code, stable key supported; only when the row grows |
+| T3 | Search hit row -> `ListRow` | **Done** | Less row code, stable key supported; scene pixel-identical |
 | T4 | Cards/dividers -> `Card` / `Divider` | Optional | Low risk, low payoff; frame the generated key |
 | T5 | Loading / error -> `Spinner` / `Callout` | Skip | Current text is clear; avoids extra animation frames |
 | T6 | Buttons -> `Button` / `IconButton` | Skip | Generated keys break tests/tree/a11y; bespoke geometry and skins |
@@ -131,9 +131,11 @@ trailing add button.
 .trailing(add_button).on_press(...).build(&kit)`.
 
 **Trigger to do it:** the result row gains another accessory (badge, price, market icon) or
-the row code grows past its current ~50 lines. Not worth it before that: the row is small,
-the key is supported, but the app's 54 pt row height and the add-button semantics are already
-explicit.
+the row code grows past its current ~50 lines. (Landed early at rev `7cb993de`: the row keeps
+its 54 pt height, 12 pt padding and gap by overriding the kit row's 10 pt metrics, the two
+text lines come through `title_with` with the page's own type, and the subtitle is both drawn
+and set as the accessible description. Before/after snapshots are pixel-identical in both
+themes.)
 
 **Acceptance:** `search` scene unchanged; tapping the row still does not add; the star still
 adds; `search/hit/<key>` and `search/add/<key>` resolve; `adding_from_search_keeps_the_page_open`

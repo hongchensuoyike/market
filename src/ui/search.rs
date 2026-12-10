@@ -2,7 +2,7 @@
 //! bottom bar, so search is a place you can navigate away from.
 
 use rune::{El, col, el, row, text};
-use rune_kit::TextInput;
+use rune_kit::{Kit, ListRow, TextInput};
 
 use crate::app::{Screen, SearchPhase, State};
 use crate::model::ExchangeId;
@@ -82,7 +82,7 @@ pub fn page(s: &State, t: &AppTheme) -> El {
                     .w(160.0),
                 ),
             _ if s.hits.is_empty() => centered(t, crate::t!("search.empty")),
-            _ => results(s, t),
+            _ => results(s, t, &k),
         }
     };
 
@@ -114,7 +114,7 @@ fn centered(t: &AppTheme, label: &'static str) -> El {
         .child(text(label).font(ui::BODY).color(t.muted))
 }
 
-fn results(s: &State, t: &AppTheme) -> El {
+fn results(s: &State, t: &AppTheme, k: &Kit) -> El {
     let mut items: Vec<El> = Vec::new();
     for exchange in ExchangeId::ALL {
         let group: Vec<&crate::model::SearchHit> = s
@@ -127,7 +127,7 @@ fn results(s: &State, t: &AppTheme) -> El {
         }
         items.push(ui::section(t, exchange.name()));
         for hit in group {
-            items.push(hit_row(s, t, hit));
+            items.push(hit_row(s, t, k, hit));
         }
     }
     for (exchange, error) in &s.search_errors {
@@ -162,55 +162,50 @@ fn results(s: &State, t: &AppTheme) -> El {
 }
 
 /// A result is a row plus a trailing add button: tapping the row never adds by itself, so a
-/// mis-tap can't change the watchlist.
-fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
+fn hit_row(s: &State, t: &AppTheme, k: &Kit, hit: &crate::model::SearchHit) -> El {
     let added = s.is_added(hit);
     let press = hit.clone();
-    let key = format!("search/hit/{}", hit.key());
     let watched = hit.watched();
     let title = watched.title();
-    row()
-        .key(key.clone())
-        .role("listitem")
-        .label(title.clone())
+    let subtitle = watched.subtitle();
+    let ink = if added { t.muted } else { t.text };
+    // The kit's row draws the leading, text and trailing slots; the two text lines keep this
+    // page's own type styles, and the row keeps the phone's 54 pt height and one spacing unit.
+    let lines = col()
         .w_full()
-        .h(54.0)
-        .px(metrics::PAD)
-        .gap(metrics::PAD)
-        .center_y()
-        .radius(12.0)
-        .fill(t.surface)
-        .border(1.0, t.line)
-        .child(ui::coin_avatar(
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(title.clone()).font(ui::HEADING).color(ink).truncate())
+        .child(
+            text(subtitle.clone())
+                .font(ui::CAPTION)
+                .color(t.faint)
+                .truncate(),
+        );
+    ListRow::new(title)
+        .key(format!("search/hit/{}", hit.key()))
+        .title_with(move |_, _| lines)
+        .leading(ui::coin_avatar(
             s,
             t,
             format!("search/icon/{}", hit.key()),
             watched.badge(),
         ))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(
-                    text(title)
-                        .font(ui::HEADING)
-                        .color(if added { t.muted } else { t.text })
-                        .truncate(),
-                )
-                .child(
-                    text(watched.subtitle())
-                        .font(ui::CAPTION)
-                        .color(t.faint)
-                        .truncate(),
-                ),
-        )
-        .child(ui::add_button(
+        .trailing(ui::add_button(
             t,
             format!("search/add/{}", hit.key()),
             added,
             move |s: &mut State| s.add_hit(press.clone()),
         ))
+        .build(k)
+        // The accessible description is the subtitle the row already shows.
+        .description(subtitle)
+        .h(54.0)
+        .px(metrics::PAD)
+        .gap(metrics::PAD)
+        .radius(12.0)
+        .fill(t.surface)
+        .border(1.0, t.line)
 }
 
 fn clear_button(t: &AppTheme) -> El {
