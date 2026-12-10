@@ -55,7 +55,7 @@ dark).
 
 ```text
 src/app.rs       State, Screen, SearchPhase, FeedState, tick, Latest jobs, prefs actions
-src/view.rs      root column, desktop titlebar, chart/clear layers, swipe context menu
+src/view.rs      root column, desktop titlebar, chart/clear layers
 src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs/footer), watchlist,
                  chart (K-line modal), search, settings
 src/model.rs     Pair/Watched/Quote, price and percent formatting, query normalization
@@ -104,16 +104,19 @@ assets/app-icon/ the app icon master, its PNG set and the Windows .ico
   slot of its own. Its field is the page's fixed header (it takes the phone top inset through
   the page, not a scroll), and entering the page puts the caret in it; the field's own trailing
   control clears the query, the one beside the field closes the page.
-- A row is reordered by a press held past 200 ms and then dragged, or in the drag mode by a
-  drag from where the finger lands — no hold needed, and the list cannot pan while the mode is
-  on. The list reorders live across row slots and saves on release; the drag starts at the
-  first travel, so a tap neither lifts a row nor dims the list. A lifted row grows a brand
-  border, a shadow and a grip badge where the quote was, and the rest of the list dims, so the
-  movement is visible. `Ctrl+↑/↓` on a focused row is the keyboard and assistive-technology
-  path, and a quicker press in the plain list still opens the K-line modal. The batch-delete
-  mode puts a delete button where each row's quote was, and the drag mode puts a grip badge
-  there, so a row says how it can be moved before it moves. An edit mode owns the row, so
-  pressing it opens no modal; the mode ends when the list is emptied or the watchlist is left.
+- The plain list has no row gesture beyond the tap: no sideways swipe, no press-and-hold
+  reorder, no right-click menu. A press that travels is a drag, and a drag never lands as the
+  row's tap, so swiping a row opens nothing. Reordering is only the drag mode: the finger
+  moves the row from where it lands, the list cannot pan while the mode is on, and the list
+  reorders live across row slots and saves on release. The drag starts at the first travel,
+  so a tap neither lifts a row nor dims the list. A lifted row grows a brand border, a shadow
+  and a grip badge where the quote was, and the rest of the list dims, so the movement is
+  visible; a row held near the list's top or bottom edge scrolls the list, and the scroll is
+  part of the drag's travel, so a long list can be sorted past the visible rows. `Ctrl+↑/↓` on
+  a focused row is the keyboard and assistive-technology path. The batch-delete mode puts a
+  delete button where each row's quote was, and the drag mode puts a grip badge there, so a
+  row says how it can be moved before it moves. An edit mode owns the row, so pressing it opens
+  no modal; the mode ends when the list is emptied or the watchlist is left.
 - Tapping a row opens the K-line modal for that row's own exchange and pair. Its header shows
   open/high/low/close and one row with turnover in the quote asset and volume in the base
   asset, each label on the same line as its figure. The body is a candle plot with one date
@@ -224,7 +227,7 @@ What makes a lookup fast:
   build for desktop and the phone targets alike.
 - Assume platform differences: path separators and case sensitivity, line endings, locale,
   DPI/scale, safe-area insets and text input. Hover and right-click are not mobile gestures;
-  touch uses swipe and long-press (the `SwipeRow` + context-menu pair already covers both).
+  touch uses tap, pan and the explicit edit modes, never a hidden swipe or long-press.
 - A target with no implementation yet is a gap to wire, not a reason to exclude it. Keep it
   compiling and fall back by capability; never claim a behaviour that is not wired.
 
@@ -321,8 +324,6 @@ control is `.a11y_hidden().role("presentation")`, so the control is what a reade
 - `SwipeRow::build(&k)` fills its content with `Kit.c.bg_base` by default; pass
   `.surface_fill(page_bg)` when the row sits directly on the page (the watchlist does), or the
   row paints a card behind flat content.
-- `SwipeRow` already constrains touch drags (`touch_drag_axis` + `claims_drag_axis`), so a row
-  inside a vertical list both swipes and lets the list pan.
 - Build controls from `theme::kit(dark)` (a `Kit::from_palette`); don't hand-roll control colours.
 
 ## Tests

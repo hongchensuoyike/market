@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use rune::{Latest, TextEdit, Tx};
-use rune_kit::SwipeState;
 
 use crate::coins::CoinIcons;
 use crate::exchanges::{self, FeedOutcome, Registry, SearchOutcome};
@@ -87,8 +86,8 @@ pub enum FeedState {
     Partial(Vec<(ExchangeId, FetchError)>),
 }
 
-/// A press-and-hold row drag that reorders the watchlist. The list is already reordered
-/// while the gesture runs, so a cancelled drag puts the original order back.
+/// A drag-mode row drag that reorders the watchlist. The list is already reordered while
+/// the gesture runs, so a cancelled drag puts the original order back.
 #[derive(Clone, Debug)]
 pub struct Reorder {
     key: String,
@@ -115,7 +114,6 @@ pub struct State {
     pub search_errors: Vec<(ExchangeId, FetchError)>,
 
     pub clear_confirm: bool,
-    pub swipe: SwipeState<String>,
     /// The watchlist's edit mode: the plain list, free drag reordering, or batch delete.
     pub mode: ListMode,
     /// The row being dragged to a new position, if any.
@@ -157,7 +155,6 @@ impl Default for State {
             hits: Vec::new(),
             search_errors: Vec::new(),
             clear_confirm: false,
-            swipe: SwipeState::new(),
             mode: ListMode::None,
             reorder: None,
             coin_icons: CoinIcons::default(),
@@ -292,11 +289,6 @@ impl State {
     }
 
     pub fn set_screen(&mut self, screen: Screen, tx: &mut Tx) {
-        // A press anywhere but the open delete tray belongs to the tray first: it closes and
-        // stops there, so the tab under the finger never switches on that same press.
-        if self.dismiss_swipe() {
-            return;
-        }
         if self.screen == screen {
             // A press on the tab of the page already on screen is that page's own gesture:
             // the watchlist returns to its first row and asks for fresh quotes, and settings
@@ -330,8 +322,7 @@ impl State {
     /// Flip one of the watchlist's edit modes: the same button pressed again returns to the
     /// plain list, the other button replaces the mode.
     pub fn set_list_mode(&mut self, mode: ListMode) {
-        // An open delete tray belongs to the plain list, and a held drag ends with its mode.
-        let _ = self.swipe.close();
+        // A held drag ends with its mode.
         self.reorder = None;
         self.mode = if self.mode == mode { ListMode::None } else { mode };
     }
@@ -351,11 +342,6 @@ impl State {
 
     /// Open the K-line modal on a row and ask for the daily series.
     pub fn open_chart(&mut self, row: Watched) {
-        // The first press outside an open tray only hides it; the row under the finger must
-        // not also open its chart.
-        if self.dismiss_swipe() {
-            return;
-        }
         // An edit mode owns the row: a press is a drag or a delete, never the K-line modal.
         if self.mode != ListMode::None {
             return;
@@ -533,16 +519,12 @@ impl State {
     /// Start a press-and-hold reorder on the row keyed `key`. Returns whether that row is in
     /// the list.
     pub fn begin_reorder(&mut self, key: &str) -> bool {
-        if self.dismiss_swipe() {
-            return false;
-        }
         let Some(from) = self.watched.iter().position(|row| row.key() == key) else {
             return false;
         };
         if self.watched.len() < 2 {
             return false;
         }
-        let _ = self.swipe.close();
         self.reorder = Some(Reorder {
             key: key.to_owned(),
             from,
@@ -552,26 +534,27 @@ impl State {
     }
 
     /// Move the dragged row to the slot the pointer has travelled to. `dy` is the pointer's
-    /// travel since the press that started the gesture.
-    pub fn drag_reorder(&mut self, dy: f32) {
+    /// travel since the press that started the gesture. Returns whether the order changed.
+    pub fn drag_reorder(&mut self, dy: f32) -> bool {
         let Some((key, from)) = self.reorder.as_ref().map(|drag| (drag.key.clone(), drag.from))
         else {
-            return;
+            return false;
         };
         let len = self.watched.len();
         if len < 2 {
-            return;
+            return false;
         }
         let slots = (dy / (self.row_h() + 1.0)).round();
         let target = (from as f32 + slots).clamp(0.0, (len - 1) as f32) as usize;
         let Some(current) = self.watched.iter().position(|row| row.key() == key) else {
-            return;
+            return false;
         };
         if current == target {
-            return;
+            return false;
         }
         let row = self.watched.remove(current);
         self.watched.insert(target, row);
+        true
     }
 
     /// Finish a reorder, saving the new order only when it actually moved.
@@ -614,20 +597,7 @@ impl State {
         true
     }
 
-    /// Close the open swipe tray because a press landed outside its action. Returns whether a
-    /// tray was open, so the caller can stop the press from also reaching the control under it.
-    pub fn dismiss_swipe(&mut self) -> bool {
-        if self.swipe.open_row().is_none() {
-            return false;
-        }
-        let _ = self.swipe.close();
-        true
-    }
-
     pub fn remove(&mut self, key: &str) {
-        if self.swipe.open_row().is_some_and(|(id, _)| id == key) {
-            let _ = self.swipe.close();
-        }
         self.reorder = None;
         self.watched.retain(|row| row.key() != key);
         self.quotes.remove(key);
@@ -641,7 +611,6 @@ impl State {
     }
 
     pub fn clear_watchlist(&mut self) {
-        let _ = self.swipe.close();
         self.mode = ListMode::None;
         self.reorder = None;
         self.watched.clear();
@@ -785,7 +754,6 @@ impl State {
         self.hits.clear();
         self.search_errors.clear();
         self.clear_confirm = false;
-        self.swipe = SwipeState::new();
         self.mode = ListMode::None;
         self.reorder = None;
         self.mobile = cfg!(any(target_os = "android", target_os = "ios"));

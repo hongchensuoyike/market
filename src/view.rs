@@ -27,16 +27,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.clear_confirm {
         layers.push(clear_dialog(&t));
     }
-    let k = theme::kit(t.dark);
-    rune_kit::swipe_context_menu(
-        "watchlist-context",
-        &s.swipe,
-        |s: &mut State| &mut s.swipe,
-        |id| ui::watchlist::actions(id.clone()),
-        &k,
-        &mut layers,
-    );
-
     let phone = el()
         .key("phone")
         .w(metrics::PHONE_W)

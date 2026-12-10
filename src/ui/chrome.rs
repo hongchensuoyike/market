@@ -176,12 +176,7 @@ pub fn feed_footer(t: &AppTheme, prefix: &str, error: Option<String>) -> Option<
                     .fill(t.danger_soft)
                     .hover(t.danger.alpha(0.22))
                     .motion(motion::SNAPPY)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        // A retry press is outside an open tray too: it only hides the tray.
-                        if !s.dismiss_swipe() {
-                            s.refresh_now(tx);
-                        }
-                    })
+                    .on_press(|s: &mut State, tx: &mut rune::Tx| s.refresh_now(tx))
                     .child(
                         text(crate::t!("feed.retry"))
                             .font(CAPTION)
@@ -198,16 +193,11 @@ pub fn screen(
     body: El,
     footer: Option<El>,
 ) -> El {
-    // A press that misses every control still lands on the page: it hides an open swipe tray
-    // instead of leaving it out while the finger is elsewhere.
     let mut root = col()
         .key("screen")
         .w_full()
         .h_full()
-        .fill(t.bg)
-        .on_background_press(|s: &mut State| {
-            let _ = s.dismiss_swipe();
-        });
+        .fill(t.bg);
     if let Some(top) = top {
         root = root.child(top);
     }

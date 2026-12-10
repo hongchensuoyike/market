@@ -213,438 +213,6 @@ fn adding_from_search_keeps_the_page_open() {
 }
 
 #[test]
-fn swiping_a_row_left_reveals_delete_and_deletes_the_row() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    state.seed_quote(
-        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
-        "49856.41000000",
-        4.44,
-        1_800_000_000_000,
-    );
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-    let open = |rt: &mut rune::Runtime<crate::app::State>| {
-        rt.touch(1, rune::TouchPhase::Started, x, y, 0.0);
-        rt.touch(1, rune::TouchPhase::Moved, x - 120.0, y, 0.25);
-        rt.touch(1, rune::TouchPhase::Ended, x - 120.0, y, 0.5);
-        rt.frame(1.0 / 60.0);
-        rt.settle_all();
-    };
-    open(&mut rt);
-    assert!(rt.state.swipe.is_open(&"binance/BTCUSDT".to_string()));
-
-    let delete_key = "watchlist/swipe/binance/BTCUSDT-action-delete";
-    let [ax, _, aw, _] = rt.presented(delete_key).unwrap().0;
-    assert!((aw - 76.0).abs() < 0.5, "delete action width: {aw}");
-    assert!(ax + aw <= 390.0, "delete action inside the window: {ax}+{aw}");
-
-    let (ax, ay) = rt.find(delete_key).unwrap();
-    rt.pointer_down(ax, ay);
-    rt.pointer_up(ax, ay);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(rt.state.watched.is_empty());
-}
-
-#[test]
-fn dragging_a_row_left_with_the_mouse_reveals_delete_and_deletes_the_row() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    state.seed_quote(
-        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
-        "49856.41000000",
-        4.44,
-        1_800_000_000_000,
-    );
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_move(x - 40.0, y);
-    rt.frame(1.0 / 60.0);
-    rt.pointer_move(x - 120.0, y);
-    rt.frame(1.0 / 60.0);
-    rt.pointer_up(x - 120.0, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(
-        rt.state.swipe.is_open(&"binance/BTCUSDT".to_string()),
-        "open row: {:?}",
-        rt.state.swipe.phase()
-    );
-
-    let delete_key = "watchlist/swipe/binance/BTCUSDT-action-delete";
-    let [ax, _, aw, _] = rt.presented(delete_key).unwrap().0;
-    assert!((aw - 76.0).abs() < 0.5, "delete action width: {aw}");
-    assert!(ax + aw <= 390.0, "delete action inside the window: {ax}+{aw}");
-
-    let (ax, ay) = rt.find(delete_key).unwrap();
-    rt.pointer_down(ax, ay);
-    rt.pointer_up(ax, ay);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(rt.state.watched.is_empty());
-}
-
-#[test]
-fn a_small_sideways_drag_leaves_the_delete_tray_closed() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    state.seed_quote(
-        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
-        "49856.41000000",
-        4.44,
-        1_800_000_000_000,
-    );
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let key = "binance/BTCUSDT".to_string();
-    let content = "watchlist/swipe/binance/BTCUSDT-content";
-    let resting = rt.presented(content).unwrap().0[0];
-    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-
-    // Under the dead zone: no tray, no movement, no drag state.
-    rt.pointer_down(x, y);
-    rt.pointer_move(x - 20.0, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(!rt.state.swipe.is_dragging(&key));
-    assert!(rt.state.swipe.open_row().is_none());
-    let still = rt.presented(content).unwrap().0[0];
-    assert!((still - resting).abs() < 0.5, "content at {still}, rest {resting}");
-    rt.pointer_up(x - 20.0, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-
-    // Past it: the tray starts revealing with the excess travel.
-    rt.pointer_down(x, y);
-    rt.pointer_move(x - 60.0, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(rt.state.swipe.is_dragging(&key));
-    let moved = rt.presented(content).unwrap().0[0];
-    assert!(
-        moved < resting - 20.0,
-        "60 pt of travel reveals about 28 pt: content at {moved}"
-    );
-    rt.pointer_up(x - 60.0, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-}
-
-#[test]
-fn opening_one_row_closes_the_previous_row() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
-        state.seed_quote(
-            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
-            "49856.41000000",
-            4.44,
-            1_800_000_000_000,
-        );
-    }
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let btc = "binance/BTCUSDT".to_string();
-    let eth = "binance/ETHUSDT".to_string();
-    let btc_content = "watchlist/swipe/binance/BTCUSDT-content";
-    let closed_x = rt.presented(btc_content).unwrap().0[0];
-    let (bx, by) = rt.find("row/binance/BTCUSDT").unwrap();
-    let (ex, ey) = rt.find("row/binance/ETHUSDT").unwrap();
-
-    let drag = |rt: &mut rune::Runtime<crate::app::State>, x: f32, y: f32| {
-        rt.pointer_down(x, y);
-        rt.pointer_move(x - 40.0, y);
-        rt.frame(1.0 / 60.0);
-        rt.pointer_move(x - 120.0, y);
-        rt.frame(1.0 / 60.0);
-        rt.pointer_up(x - 120.0, y);
-        rt.frame(1.0 / 60.0);
-        for _ in 0..90 {
-            rt.frame(1.0 / 60.0);
-        }
-        rt.settle_all();
-    };
-
-    drag(&mut rt, bx, by);
-    assert!(rt.state.swipe.is_open(&btc));
-    let open_x = rt.presented(btc_content).unwrap().0[0];
-    assert!((open_x - (closed_x - 76.0)).abs() < 1.0, "content at {open_x}");
-
-    drag(&mut rt, ex, ey);
-    assert!(rt.state.swipe.is_open(&eth));
-    assert!(!rt.state.swipe.is_open(&btc));
-    let closed_again = rt.presented(btc_content).unwrap().0[0];
-    assert!((closed_again - closed_x).abs() < 1.0, "content at {closed_again}");
-}
-
-#[test]
-fn a_press_outside_an_open_tray_only_hides_it() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
-        state.seed_quote(
-            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
-            "49856.41000000",
-            4.44,
-            1_800_000_000_000,
-        );
-    }
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let btc = "binance/BTCUSDT".to_string();
-    let open = |rt: &mut rune::Runtime<crate::app::State>| {
-        let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-        rt.pointer_down(x, y);
-        rt.pointer_move(x - 40.0, y);
-        rt.frame(1.0 / 60.0);
-        rt.pointer_move(x - 120.0, y);
-        rt.frame(1.0 / 60.0);
-        rt.pointer_up(x - 120.0, y);
-        rt.frame(1.0 / 60.0);
-        for _ in 0..90 {
-            rt.frame(1.0 / 60.0);
-        }
-        rt.settle_all();
-        assert!(rt.state.swipe.is_open(&btc));
-    };
-    let tap = |rt: &mut rune::Runtime<crate::app::State>, key: &str| {
-        let (x, y) = rt.find(key).unwrap();
-        rt.pointer_down(x, y);
-        rt.pointer_up(x, y);
-        rt.frame(1.0 / 60.0);
-        rt.settle_all();
-    };
-
-    // The open row's own body: hide the tray, do not open its chart.
-    open(&mut rt);
-    tap(&mut rt, "row/binance/BTCUSDT");
-    assert!(rt.state.swipe.open_row().is_none(), "the tray hid");
-    assert!(rt.state.chart.is_none(), "the covered row did not open");
-
-    // Another row: same, and that row opens on the next, separate press.
-    open(&mut rt);
-    tap(&mut rt, "row/binance/ETHUSDT");
-    assert!(rt.state.swipe.open_row().is_none(), "the tray hid");
-    assert!(rt.state.chart.is_none(), "the covered row did not open");
-    tap(&mut rt, "row/binance/ETHUSDT");
-    assert_eq!(
-        rt.state.chart.as_ref().map(|c| c.row.key()),
-        Some("binance/ETHUSDT".to_string()),
-        "the second press reaches the row"
-    );
-    rt.state.chart = None;
-    rt.invalidate();
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-
-    // Empty space below the rows: the page itself hides the tray.
-    open(&mut rt);
-    rt.pointer_down(195.0, 700.0);
-    rt.pointer_up(195.0, 700.0);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(rt.state.swipe.open_row().is_none(), "the page hid the tray");
-
-    // A tab: hide the tray and stay on the watchlist for this press.
-    open(&mut rt);
-    tap(&mut rt, "menu/settings");
-    assert!(rt.state.swipe.open_row().is_none(), "the tray hid");
-    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
-
-    // The watchlist tab's own gesture (back to top and refresh) waits for the next press.
-    rt.state.next_refresh = 12.0;
-    open(&mut rt);
-    tap(&mut rt, "menu/watchlist");
-    assert!(rt.state.swipe.open_row().is_none(), "the tray hid");
-    assert_eq!(rt.state.next_refresh, 12.0, "the tab did not refresh yet");
-}
-
-#[test]
-fn holding_a_row_briefly_then_dragging_reorders_the_watchlist() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
-        state.seed_quote(
-            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
-            "49856.41000000",
-            4.44,
-            1_800_000_000_000,
-        );
-    }
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-    rt.pointer_down(x, y);
-    rt.frame(0.15);
-    assert!(rt.state.reorder.is_none(), "the 200 ms hold has not elapsed");
-    assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT");
-
-    rt.frame(0.06);
-    assert!(rt.state.reorder.is_some(), "a 200 ms hold starts a reorder");
-    rt.settle_all();
-    let handle = "watchlist/drag-handle/binance/BTCUSDT";
-    assert!(
-        rt.presented(handle).is_some(),
-        "the lifted row shows its drag handle"
-    );
-    let (_, lifted) = rt.presented("row/binance/BTCUSDT").unwrap();
-    let (_, other) = rt.presented("row/binance/ETHUSDT").unwrap();
-    assert!(lifted > other, "the rest of the list dims: {lifted} vs {other}");
-
-    // One row down: past half the 66 pt slot.
-    rt.pointer_move(x, y + 70.0);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
-    assert_eq!(rt.state.watched[1].key(), "binance/BTCUSDT");
-
-    rt.pointer_up(x, y + 70.0);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(rt.state.reorder.is_none(), "releasing ends the reorder");
-    assert_eq!(
-        rt.state.prefs.watched[0].key(),
-        "binance/ETHUSDT",
-        "the new order is kept"
-    );
-
-    // A quick press is still the row's own tap, never a reorder.
-    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(rt.state.reorder.is_none());
-    assert_eq!(
-        rt.state.chart.as_ref().map(|chart| chart.row.key()),
-        Some("binance/BTCUSDT".to_string())
-    );
-}
-
-#[test]
-fn mouse_travel_while_holding_still_starts_a_reorder() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
-        state.seed_quote(
-            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
-            "49856.41000000",
-            4.44,
-            1_800_000_000_000,
-        );
-    }
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-    rt.pointer_down(x, y);
-    // The hand starts pulling before the hold threshold; the hold must still fire.
-    rt.pointer_move(x + 6.0, y + 40.0);
-    rt.frame(0.21);
-    assert!(rt.state.reorder.is_some(), "travel before the hold must not cancel it");
-
-    rt.pointer_move(x + 6.0, y + 110.0);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
-    rt.pointer_up(x + 6.0, y + 110.0);
-    rt.frame(1.0 / 60.0);
-    assert!(rt.state.reorder.is_none());
-}
-
-#[test]
-fn a_diagonal_start_still_reaches_the_hold() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
-        state.seed_quote(
-            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
-            "49856.41000000",
-            4.44,
-            1_800_000_000_000,
-        );
-    }
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-    rt.pointer_down(x, y);
-    // A hand starting to pull diagonally before the guard time is up.
-    rt.pointer_move(x + 50.0, y + 20.0);
-    rt.frame(0.21);
-    assert!(
-        rt.state.reorder.is_some(),
-        "a slightly diagonal start must still lift the row"
-    );
-}
-
-#[test]
 fn ctrl_arrow_keys_move_the_focused_row() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
@@ -696,16 +264,18 @@ fn ctrl_arrow_keys_move_the_focused_row() {
 }
 
 #[test]
-fn right_clicking_a_row_offers_delete() {
+fn the_plain_list_has_no_sideways_or_hold_gesture() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
-    state.seed_quote(
-        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
-        "49856.41000000",
-        4.44,
-        1_800_000_000_000,
-    );
+    for (symbol, base) in [("BTCUSDT", "BTC"), ("ETHUSDT", "ETH")] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
     let mut rt = rune::Runtime::new(
         state,
         crate::view::view,
@@ -715,17 +285,134 @@ fn right_clicking_a_row_offers_delete() {
     rt.frame(0.0);
     rt.settle_all();
 
+    // A sideways drag reveals nothing: delete is a mode of its own.
     let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
-    rt.secondary_down(x, y);
-    rt.secondary_up(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_move(x - 40.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(x - 120.0, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x - 120.0, y);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    let (mx, my) = rt.find("delete").unwrap();
-    rt.pointer_down(mx, my);
-    rt.pointer_up(mx, my);
+    assert_eq!(rt.state.watched.len(), 2, "the sideways drag deleted nothing");
+    assert!(rt.state.chart.is_none(), "a drag is not a tap");
+    assert!(
+        rt.presented("watchlist/swipe/binance/BTCUSDT-action-delete")
+            .is_none(),
+        "the plain list has no delete tray"
+    );
+
+    // The quick press is still the row's own tap.
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert!(rt.state.watched.is_empty());
+    assert_eq!(
+        rt.state.chart.as_ref().map(|chart| chart.row.key()),
+        Some("binance/BTCUSDT".to_string())
+    );
+    rt.state.chart = None;
+    rt.invalidate();
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    // A hold lifts nothing either (and ends as the same tap on release): reordering is only
+    // the drag mode's.
+    rt.pointer_down(x, y);
+    rt.frame(0.8);
+    assert!(rt.state.reorder.is_none(), "a hold is not a reorder");
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.reorder.is_none());
+    assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT", "the order is untouched");
+}
+
+#[test]
+fn the_drag_mode_scrolls_the_list_while_a_row_is_held_at_the_edge() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for i in 0..100 {
+        state.seed_quote(
+            Watched::new(
+                ExchangeId::Binance,
+                format!("C{i}USDT"),
+                format!("C{i}"),
+                "USDT",
+            ),
+            "1.23",
+            1.5,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.state.set_list_mode(crate::app::ListMode::Reorder);
+    rt.invalidate();
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("row/binance/C0USDT").unwrap();
+    let [_, by, _, bh] = rt.presented("body").unwrap().0;
+    let edge_y = by + bh - 16.0;
+
+    // Lift the first row, then hold it still inside the body's bottom edge band.
+    rt.pointer_down(x, y);
+    rt.pointer_move(x, y + 20.0);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(x, edge_y);
+    rt.frame(1.0 / 60.0);
+    let (_, offset_before) = rt.scroll_offset_f64("body").unwrap();
+    let index_before = rt
+        .state
+        .watched
+        .iter()
+        .position(|row| row.key() == "binance/C0USDT")
+        .unwrap();
+
+    for _ in 0..40 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    let (_, offset_after) = rt.scroll_offset_f64("body").unwrap();
+    let index_after = rt
+        .state
+        .watched
+        .iter()
+        .position(|row| row.key() == "binance/C0USDT")
+        .unwrap();
+    assert!(
+        offset_after > offset_before + 100.0,
+        "the held row scrolls the list: {offset_before} -> {offset_after}"
+    );
+    assert!(
+        index_after > index_before,
+        "the dragged row travels with the scroll: {index_before} -> {index_after}"
+    );
+
+    rt.pointer_up(x, edge_y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.reorder.is_none());
+    let saved = rt
+        .state
+        .prefs
+        .watched
+        .iter()
+        .position(|row| row.key() == "binance/C0USDT")
+        .unwrap();
+    assert!(
+        saved > index_before,
+        "the reordered list was saved: {saved} after {index_before}"
+    );
 }
 
 #[test]
@@ -1404,7 +1091,6 @@ fn tapping_a_watchlist_row_opens_the_chart_modal() {
         rt.presented("chart/panel").is_some(),
         "the panel is drawn over the list"
     );
-    assert!(rt.state.swipe.open_row().is_none(), "a tap is not a swipe");
 }
 
 #[test]

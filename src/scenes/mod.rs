@@ -15,7 +15,6 @@ pub const SCENES: &[Scene] = &[
     ("watchlist", watchlist),
     ("watchlist-empty", empty),
     ("watchlist-error", error),
-    ("watchlist-swipe", watchlist_swipe),
     ("watchlist-reorder", watchlist_reorder),
     ("watchlist-drag", watchlist_drag),
     ("watchlist-delete", watchlist_delete),
@@ -47,22 +46,12 @@ fn watchlist(s: &mut State) {
     fill(s);
 }
 
-fn watchlist_swipe(s: &mut State) {
-    i18n::set_locale(0);
-    s.scene_state();
-    fill(s);
-    let key = s.watched[0].key();
-    let _ = s.swipe.step(rune_kit::SwipeEvent::Open {
-        id: key,
-        side: rune_kit::SwipeSide::Trailing,
-        width: s.swipe.config().action_width,
-    });
-}
-
 fn watchlist_reorder(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
     fill(s);
+    // A lifted row only exists in the drag mode: the hold is gone.
+    s.set_list_mode(ListMode::Reorder);
     let key = s.watched[1].key();
     s.begin_reorder(&key);
 }
