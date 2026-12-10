@@ -24,7 +24,6 @@ pub const SCENES: &[Scene] = &[
     ("markets-zh", markets_zh),
     ("chart", chart),
     ("chart-hover", chart_hover),
-    ("chart-hover-left", chart_hover_left),
     ("chart-year", chart_year),
     ("chart-markets", chart_markets),
     ("chart-zh", chart_zh),
@@ -242,11 +241,9 @@ fn chart_hover(s: &mut State) {
     s.seed_chart(btc(), Interval::Day, chart_candles(49_856.41));
     if let Some(chart) = &mut s.chart {
         chart.hover = Some(38);
-        chart.level = Some(1);
     }
 }
 
-/// The readout near the newest candle: no room on the right, so the box sits on the left.
 fn chart_year(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
@@ -254,18 +251,6 @@ fn chart_year(s: &mut State) {
     s.seed_chart(btc(), Interval::Year, chart_years(49_856.41));
     if let Some(chart) = &mut s.chart {
         chart.hover = Some(7);
-        chart.level = Some(1);
-    }
-}
-
-fn chart_hover_left(s: &mut State) {
-    i18n::set_locale(0);
-    s.scene_state();
-    fill(s);
-    s.seed_chart(btc(), Interval::Day, chart_candles(49_856.41));
-    if let Some(chart) = &mut s.chart {
-        chart.hover = Some(56);
-        chart.level = Some(3);
     }
 }
 

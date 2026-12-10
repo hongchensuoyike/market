@@ -1695,38 +1695,25 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
     rt.settle_all();
 
     let [px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
-    // Above the whole ladder: no candle reaches this high in the fixture.
-    let top = py + 2.0;
+    let mid = py + ph / 2.0;
 
-    // The middle of the plot is the middle candle, and the header reads that candle.
-    hover_plot(&mut rt, px + pw * 0.5, top);
+    // The middle of the plot is the middle candle, and the header and date read that candle.
+    hover_plot(&mut rt, px + pw * 0.5, mid);
     let chart = rt.state.chart.as_ref().unwrap();
     assert_eq!(chart.hover, Some(30));
-    assert_eq!(chart.level, Some(0), "above the high names the high");
     assert_eq!(chart.plot_w, pw, "the plot reports its own width");
     assert_header_reads(&rt, 30);
-    let high = format_price(&chart.candles[30].high);
     let date = crate::model::format_date(chart.candles[30].time_ms);
-    assert_eq!(
-        element_text(&rt, "chart/readout/value").as_deref(),
-        Some(high.as_str())
-    );
     assert_eq!(
         element_text(&rt, "chart/date/value").as_deref(),
         Some(date.as_str())
     );
-    // Halfway across the plot leaves room on the right: the box sits on the plot's right
-    // edge, away from the candles, and the date sits centred under the pointed column.
-    let centre = (30.0 + 0.5) / 60.0 * pw;
-    let [bx, by, bw, bh] = rt.presented("chart/readout").unwrap().0;
     assert!(
-        (bx + bw - (px + pw - 6.0)).abs() < 0.6,
-        "the box sits on the plot's right edge: {} vs {}",
-        bx + bw,
-        px + pw - 6.0
+        rt.presented("chart/readout").is_none(),
+        "the plot carries no price box"
     );
-    assert!(bx > px + centre, "clear of the candles in the middle");
-    assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "inside the plot");
+    // The date is centred on the pointed candle's vertical line.
+    let centre = (30.0 + 0.5) / 60.0 * pw;
     let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
     assert!(
         (dx + dw * 0.5 - (px + centre)).abs() < 0.6,
@@ -1736,18 +1723,9 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
     );
 
     // The last slot is the newest candle, and the header follows the pointer there.
-    hover_plot(&mut rt, px + pw - 1.0, top);
+    hover_plot(&mut rt, px + pw - 1.0, mid);
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
     assert_header_reads(&rt, 59);
-    // No room past the newest candle: the box flips to the plot's left edge.
-    let [bx, by, bw, bh] = rt.presented("chart/readout").unwrap().0;
-    assert!(
-        (bx - (px + 6.0)).abs() < 0.6,
-        "the box flips to the left edge: {bx} vs {}",
-        px + 6.0
-    );
-    assert!(bx + bw < px + pw, "and stays inside the plot");
-    assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "inside the plot");
     // At the far right the date may lean a little into the panel's padding, never past it.
     let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
     assert!(
@@ -1755,110 +1733,15 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
         "the date stays by the plot: {dx}+{dw}"
     );
 
-    // Leaving the plot puts the newest candle back on show and drops the readout.
+    // Leaving the plot puts the newest candle back on show.
     hover_plot(&mut rt, 5.0, 5.0);
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, None);
-    assert_eq!(rt.state.chart.as_ref().unwrap().level, None);
-    assert!(rt.presented("chart/readout").is_none());
     assert_header_reads(&rt, 59);
     let newest = crate::model::format_date(rt.state.chart.as_ref().unwrap().candles[59].time_ms);
     assert_eq!(
         element_text(&rt, "chart/date/value").as_deref(),
         Some(newest.as_str())
     );
-}
-
-#[test]
-fn the_readout_follows_the_candles_own_price_ladder() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    state.seed_chart(
-        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
-        crate::model::Interval::Day,
-        chart_fixture(60),
-    );
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let [px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
-    let x = px + 30.5 / 60.0 * pw;
-    let candles = rt.state.chart.as_ref().unwrap().candles.clone();
-    let candle = &candles[30];
-    assert!(
-        candle.close.parse::<f32>().unwrap() > candle.open.parse::<f32>().unwrap(),
-        "candle 30 is a rising one: its close is the second level"
-    );
-    let heights = crate::ui::chart::level_heights(&candles, 30);
-    let [high, second, third, _] = heights;
-    // Highest first: high, close, open, low for this candle.
-    let expected = [&candle.high, &candle.close, &candle.open, &candle.low];
-    let rows = [
-        py + 2.0,                        // above the high
-        py + (high + second) / 2.0,      // between the high and the second level
-        py + (second + third) / 2.0,     // between the two body prices
-        py + ph - 2.0,                   // below the low
-    ];
-    let mut tops = Vec::new();
-    for (level, (y, raw)) in rows.iter().zip(expected.iter()).enumerate() {
-        hover_plot(&mut rt, x, *y);
-        let chart = rt.state.chart.as_ref().unwrap();
-        assert_eq!(chart.level, Some(level as u8), "level {level}");
-        assert_eq!(
-            element_text(&rt, "chart/readout/value").as_deref(),
-            Some(format_price(raw).as_str()),
-            "level {level} names its own price"
-        );
-        let [_, by, _, bh] = rt.presented("chart/readout").unwrap().0;
-        assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "inside the plot");
-        tops.push(by);
-    }
-    assert!(
-        tops[0] < tops[3],
-        "the high's box sits above the low's: {tops:?}"
-    );
-
-    // A falling candle swaps the middle two: its second level is the open.
-    let down_x = px + 31.5 / 60.0 * pw;
-    let down = &candles[31];
-    assert!(
-        down.close.parse::<f32>().unwrap() < down.open.parse::<f32>().unwrap(),
-        "candle 31 is a falling one"
-    );
-    let down_heights = crate::ui::chart::level_heights(&candles, 31);
-    hover_plot(&mut rt, down_x, py + (down_heights[0] + down_heights[1]) / 2.0);
-    assert_eq!(rt.state.chart.as_ref().unwrap().level, Some(1));
-    assert_eq!(
-        element_text(&rt, "chart/readout/value").as_deref(),
-        Some(format_price(&down.open).as_str()),
-        "the falling candle's second level is its open"
-    );
-
-    // The keyboard path: a tap focuses the plot, then Down and Up walk the ladder.
-    rt.pointer_down(x, py + 2.0);
-    rt.pointer_up(x, py + 2.0);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_eq!(rt.presented_focus_key(), Some("chart/plot"));
-    assert_eq!(rt.state.chart.as_ref().unwrap().level, Some(0));
-
-    for (key, level) in [
-        (rune::Key::Down, 1u8),
-        (rune::Key::Down, 2),
-        (rune::Key::Down, 3),
-        (rune::Key::Up, 2),
-    ] {
-        rt.key(rune::KeyEvent { key: key.clone(), mods: rune::Mods::default() });
-        rt.frame(1.0 / 60.0);
-        rt.settle_all();
-        assert_eq!(rt.state.chart.as_ref().unwrap().level, Some(level), "{key:?}");
-    }
 }
 
 #[test]
@@ -1891,8 +1774,7 @@ fn the_volume_histogram_sits_under_the_candles_and_reads_the_same_column() {
     hover_plot(&mut rt, vx + vw * 0.5, vy + vh * 0.5);
     let chart = rt.state.chart.as_ref().unwrap();
     assert_eq!(chart.hover, Some(30));
-    assert_eq!(chart.level, None);
-    assert!(rt.presented("chart/readout").is_none(), "the volume names no price");
+    assert!(rt.presented("chart/readout").is_none(), "there is no price box");
     let volume = crate::model::format_volume(&chart.candles[30].volume);
     let turnover = crate::model::format_volume(&chart.candles[30].quote_volume);
     assert_eq!(
@@ -2025,8 +1907,7 @@ fn the_volume_row_splits_turnover_and_volume_into_two_columns() {
     assert!((ty - vy).abs() < 0.6, "both figures share a line");
 }
 
-/// Move the pointer over the plot and let the move, its commit and the readout's redraw land.
-/// A pinned box draws its new rect on the frame after the state change that moved it.
+/// Move the pointer over the plot and let the move and its commit land.
 fn hover_plot(rt: &mut rune::Runtime<crate::app::State>, x: f32, y: f32) {
     rt.pointer_move(x, y);
     rt.frame(1.0 / 60.0);

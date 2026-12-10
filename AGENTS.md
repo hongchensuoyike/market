@@ -105,21 +105,17 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   and the rest of the list dims, so the mode is visible before the first movement.
   `Ctrl+↑/↓` on a focused row is the keyboard and assistive-technology path.
 - Tapping a row opens the K-line modal for that row's own exchange and pair. Its header shows
-  open/high/low/close and one row with two figures: turnover in the quote asset and volume in
-  the base asset. The body is a candle plot with one date row under it; the fields and the
-  date read the candle under the pointer, the newest one when the pointer is off the plot.
-  The date sits under the plot with its text centred on the pointed candle's vertical line
-  (leaning a little into the panel's padding at the series ends, never past it). The pointer's
-  height picks one of the pointed candle's own price levels, highest first — above its high is
-  the high, then the higher of open and close, the lower of the two, and the low from its
-  bottom down — and that level runs a dashed leader from the candle to a price-only box on the
-  plot's edge, flipping to the left edge when the candle leaves no room on the right. The plot
-  draws no gridlines. A volume histogram under the candles shares their slots, colours and
-  locator line; it charts the base volume, while the turnover is a number only. The pointer
-  reads the same candle over either card but names a price row only over the candles.
-  Day/week/month pick one 60-bar series at a time; a year is requested as UTC monthly bars
-  (`1M` / `1Mutc`) and folded by `year_candles` into one candle per calendar year. Every price
-  comes from the exchange's raw decimal string like every other price.
+  open/high/low/close and one row with turnover in the quote asset and volume in the base
+  asset, each label on the same line as its figure. The body is a candle plot with one date
+  row under it; the fields and the date read the candle under the pointer, the newest one when
+  the pointer is off the plot. The date sits under the plot with its text centred on the
+  pointed candle's vertical line (leaning a little into the panel's padding at the series
+  ends, never past it). The plot draws no gridlines and carries no price box or readout. A
+  volume histogram under the candles shares their slots, colours and locator line; it charts
+  the base volume, while the turnover is a number only. The pointer reads the same candle over
+  either card. Day/week/month pick one 60-bar series at a time; a year is requested as UTC
+  monthly bars (`1M` / `1Mutc`) and folded by `year_candles` into one candle per calendar
+  year. Every price comes from the exchange's raw decimal string like every other price.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through
   `f64`; only the 24h change may be `f64`.
 - A row's coin logo is bundled art keyed by the exchange's base ticker (`assets/coin-icons`,
