@@ -12,9 +12,14 @@ applies its own mask.
 - `app-icon.ico`: 16–256 px frames for a Windows executable resource.
 
 `scripts/make-app-icon.ps1` regenerates every file from the SVG (headless Chrome or Edge plus
-System.Drawing; no extra Rust dependency). `app-icon-512.png` is also the source for the Android
-launcher mipmaps: `scripts/make-android-icons.ps1` resizes it into `android/res/mipmap-*` (the APK
-then carries its own icon instead of reading `assets/` at run time).
+System.Drawing; no extra Rust dependency).
+
+The Android launcher icon mirrors that master instead of resampling it: `android/res` holds an
+adaptive icon in three vector layers — `ic_launcher_background` (the tile and glow gradients, full
+bleed), `ic_launcher_foreground` (the candles scaled into the 66 dp safe circle) and
+`ic_launcher_monochrome` (Android 13's themed icons) — composed by
+`mipmap-anydpi-v26/ic_launcher.xml`. There are no mipmap PNGs to regenerate, and the APK carries
+its own icon instead of reading `assets/` at run time.
 
 The desktop build shows it: `build.rs` embeds `app-icon.ico` as the Windows executable's icon
 resource (id 1, `rc.exe` from the Windows SDK), so Explorer draws the file with it and the window

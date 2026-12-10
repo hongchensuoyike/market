@@ -4,8 +4,9 @@
 //! The art is bundled in the binary (`assets/app-icon/`), so nothing is read from disk at run
 //! time; `scripts/make-app-icon.ps1` regenerates it from `app-icon.svg`. Windows builds embed the
 //! same art as the executable's icon resource (`build.rs`), which Explorer shows for the file and
-//! which the window loads without decoding a PNG. Android takes its launcher icon from
-//! `android/res/mipmap-*` (`scripts/make-android-icons.ps1`), iOS from the app bundle.
+//! which the window loads without decoding a PNG. Android's launcher icon is the adaptive icon in
+//! `android/res` (background, foreground and monochrome vector layers), iOS's comes from the app
+//! bundle.
 
 /// Points the app at its icon. Call it before `run`; a headless run sets nothing.
 #[cfg(any(

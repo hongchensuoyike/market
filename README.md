@@ -55,7 +55,7 @@ scripts\android-emulator.cmd --abi arm64-v8a   # 真机用 arm64
 - 搜索：从自选页控件栏右侧的搜索按钮进入，独立的一页，自带底部导航栏。输入 `BTC`、`BTC/USDT`、`BTC-USDT` 或 `BTCUSDT` 找币对；输入 `AAPL`、`TSLA` 找美股，输入 `600000`、`茅台` 找 A 股（代码、拼音或中文名都行），输入 `沪深300`、`纳斯达克100` 找指数。进入这一页输入框自动获得焦点（手机上直接弹出键盘）。结果按交易所分组，点右侧星号加入自选；行本身不添加，加完留在搜索页继续加。输入框右侧的 X 关闭搜索页，点任意 Tab 或 Esc 也一样。
 - 删除：只能用顶部「批量删除」模式。打开后每一行显示价格的位置换成一个红色删除按钮，点一下删掉这一行；删除按钮之外的地方点按没有反应，再点一次按钮退出。列表没有左右滑动删除，也没有右键菜单。
 - 排序：只能用顶部「拖动排序」模式。打开后每行显示价格的位置换成蓝色六点把手，手指按到哪一行就直接拖着它上下走，拖过半个行高就与相邻行交换，松手保存；按住的行变成蓝色描边加投影、其余行变暗，拖到列表上下边缘时列表自动加速滚动，长列表也能拖到头，再点一次按钮退出。普通列表里按住不会抬起行，左右滑动也删除不了东西，点按只是打开 K 线。
-- 应用图标：窗口、任务栏和 Alt+Tab 显示同一枚图标——Windows 用 exe 里的图标资源（Explorer 里的文件图标也是它），其余桌面平台用编进二进制的 256px PNG，Android 用 `android/res` 的启动图标。母版是 `assets/app-icon/app-icon.svg`，由 `scripts/make-app-icon.ps1` 生成。
+- 应用图标：窗口、任务栏和 Alt+Tab 显示同一枚图标——Windows 用 exe 里的图标资源（Explorer 里的文件图标也是它），其余桌面平台用编进二进制的 256px PNG。Android 用 `android/res` 里的自适应图标：背景、前景和 Android 13 的主题单色共三层矢量，由系统遮罩裁剪、跟随主题色，没有各密度 PNG。母版是 `assets/app-icon/app-icon.svg`，桌面各尺寸由 `scripts/make-app-icon.ps1` 生成。
 - 图标：自选、搜索和 K 线弹框都显示币种图标。图标随程序内置（`assets/coin-icons/`，来源见其中的 `SOURCES.md`），按交易所的币种符号匹配，`1000PEPE` 这类倍数币回退到 `PEPE`；没有图标的币显示首字母圆标。不联网取图标。
 - 设置：跟随系统/中文/英文、跟随系统/浅色/深色、红涨绿跌/绿涨红跌、刷新间隔、清空自选。所有数据源始终启用，没有开关。页面也没有大标题，内容直接从顶部开始。
 - 界面布局：行高、底部栏高度、底部栏内容垂直位置；手机上还能调内容距窗口顶部的间距（默认 50pt；自选页的控件栏落在状态栏下面，设置页的内容从状态栏下面滑过）。不安卓/iOS 的系统安全区，顶部和底部位置完全由这几个滑杆决定。滑杆、加减按钮随时生效并保存。
@@ -88,8 +88,8 @@ src/store.rs        数据目录、原子写
 src/i18n.rs         中英双列静态表；t!/tf! 在 const 中检查 key
 src/scenes/         无网络截图场景
 assets/coin-icons/  内置币种图标（<ticker>.svg|png）与来源说明
-assets/app-icon/    应用图标母版（app-icon.svg）、各尺寸 PNG、Windows .ico 与 Android 图标
-android/            AndroidManifest 与启动图标（Kotlin 宿主来自 ../rune）
+assets/app-icon/    应用图标母版（app-icon.svg）、各尺寸 PNG、Windows .ico
+android/            AndroidManifest、自适应启动图标（Kotlin 宿主来自 ../rune）
 scripts/            启动、刷新 Rune、抓取图标、Android 构建等平台脚本
 ```
 
