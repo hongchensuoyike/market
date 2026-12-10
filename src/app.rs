@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use rune::{Latest, TextEdit, Tx};
+use rune_kit::sortable::SortableState;
 
 use crate::coins::CoinIcons;
 use crate::exchanges::{self, FeedOutcome, Registry, SearchOutcome};
@@ -86,15 +87,6 @@ pub enum FeedState {
     Partial(Vec<(ExchangeId, FetchError)>),
 }
 
-/// A drag-mode row drag that reorders the watchlist. The list is already reordered while
-/// the gesture runs, so a cancelled drag puts the original order back.
-#[derive(Clone, Debug)]
-pub struct Reorder {
-    key: String,
-    from: usize,
-    original: Vec<Watched>,
-}
-
 pub struct State {
     pub screen: Screen,
     pub prefs: Prefs,
@@ -116,8 +108,11 @@ pub struct State {
     pub clear_confirm: bool,
     /// The watchlist's edit mode: the plain list, free drag reordering, or batch delete.
     pub mode: ListMode,
-    /// The row being dragged to a new position, if any.
-    pub reorder: Option<Reorder>,
+    /// The drag mode's reorder machine: the lifted row, the landing gap and the edge
+    /// auto-scroll all live here, and the list commits on release.
+    pub sortable: SortableState,
+    /// Bumped when the order changes, so the virtual body re-reads its row ids.
+    pub sortable_version: u64,
     /// The bundled coin logos, decoded off-thread on first sight.
     pub coin_icons: CoinIcons,
     pub is_scene: bool,
@@ -156,7 +151,8 @@ impl Default for State {
             search_errors: Vec::new(),
             clear_confirm: false,
             mode: ListMode::None,
-            reorder: None,
+            sortable: SortableState::default(),
+            sortable_version: 0,
             coin_icons: CoinIcons::default(),
             is_scene: false,
             mobile: cfg!(any(target_os = "android", target_os = "ios")),
@@ -302,9 +298,10 @@ impl State {
             return;
         }
         self.screen = screen;
-        // The edit mode belongs to the watchlist page alone.
+        // The edit mode belongs to the watchlist page alone, and so does its reorder machine.
         if screen != Screen::Watchlist {
             self.mode = ListMode::None;
+            self.sortable = SortableState::default();
         }
         // The search page exists to be typed into: entering it puts the caret in the field
         // (and raises the keyboard on a phone). The feed pages have nothing to focus.
@@ -323,7 +320,7 @@ impl State {
     /// plain list, the other button replaces the mode.
     pub fn set_list_mode(&mut self, mode: ListMode) {
         // A held drag ends with its mode.
-        self.reorder = None;
+        self.sortable = SortableState::default();
         self.mode = if self.mode == mode { ListMode::None } else { mode };
     }
 
@@ -511,94 +508,35 @@ impl State {
         self.is_watched(&hit.key())
     }
 
-    /// Whether `key` is the row currently being dragged to a new position.
-    pub fn is_reordering(&self, key: &str) -> bool {
-        self.reorder.as_ref().is_some_and(|drag| drag.key == key)
-    }
-
-    /// Start a press-and-hold reorder on the row keyed `key`. Returns whether that row is in
-    /// the list.
-    pub fn begin_reorder(&mut self, key: &str) -> bool {
-        let Some(from) = self.watched.iter().position(|row| row.key() == key) else {
-            return false;
-        };
-        if self.watched.len() < 2 {
-            return false;
-        }
-        self.reorder = Some(Reorder {
-            key: key.to_owned(),
-            from,
-            original: self.watched.clone(),
-        });
-        true
-    }
-
-    /// Move the dragged row to the slot the pointer has travelled to. `dy` is the pointer's
-    /// travel since the press that started the gesture. Returns whether the order changed.
-    pub fn drag_reorder(&mut self, dy: f32) -> bool {
-        let Some((key, from)) = self.reorder.as_ref().map(|drag| (drag.key.clone(), drag.from))
-        else {
-            return false;
-        };
+    /// Move the row at `from` into slot `to` (the destination index after the row has been
+    /// taken out), saving the new order. This is the one path the pointer drag, the keyboard
+    /// reorder and the Ctrl+arrow path all use.
+    pub fn move_watched(&mut self, from: usize, to: usize) -> bool {
         let len = self.watched.len();
-        if len < 2 {
+        if from >= len || to >= len || from == to {
             return false;
         }
-        let slots = (dy / (self.row_h() + 1.0)).round();
-        let target = (from as f32 + slots).clamp(0.0, (len - 1) as f32) as usize;
-        let Some(current) = self.watched.iter().position(|row| row.key() == key) else {
-            return false;
-        };
-        if current == target {
-            return false;
-        }
-        let row = self.watched.remove(current);
-        self.watched.insert(target, row);
+        let row = self.watched.remove(from);
+        self.watched.insert(to, row);
+        self.sortable_version = self.sortable_version.wrapping_add(1);
+        self.persist();
         true
     }
 
-    /// Finish a reorder, saving the new order only when it actually moved.
-    pub fn end_reorder(&mut self) {
-        let Some(drag) = self.reorder.take() else {
-            return;
-        };
-        let moved = drag.original.len() != self.watched.len()
-            || drag
-                .original
-                .iter()
-                .zip(&self.watched)
-                .any(|(before, after)| before.key() != after.key());
-        if moved {
-            self.persist();
-        }
-    }
-
-    /// Drop a cancelled reorder and put the list back the way it was.
-    pub fn cancel_reorder(&mut self) {
-        if let Some(drag) = self.reorder.take() {
-            self.watched = drag.original;
-        }
-    }
-
-    /// Move one row one slot up or down. The keyboard and assistive-technology path for a
-    /// pointer reorder.
+    /// Move one row one slot up or down. The keyboard and assistive-technology path for the
+    /// plain list.
     pub fn move_row(&mut self, key: &str, delta: isize) -> bool {
         let Some(index) = self.watched.iter().position(|row| row.key() == key) else {
             return false;
         };
         let len = self.watched.len();
         let target = (index as isize + delta).clamp(0, len as isize - 1) as usize;
-        if target == index {
-            return false;
-        }
-        let row = self.watched.remove(index);
-        self.watched.insert(target, row);
-        self.persist();
-        true
+        self.move_watched(index, target)
     }
 
     pub fn remove(&mut self, key: &str) {
-        self.reorder = None;
+        self.sortable = SortableState::default();
+        self.sortable_version = self.sortable_version.wrapping_add(1);
         self.watched.retain(|row| row.key() != key);
         self.quotes.remove(key);
         if self.watched.is_empty() {
@@ -612,7 +550,8 @@ impl State {
 
     pub fn clear_watchlist(&mut self) {
         self.mode = ListMode::None;
-        self.reorder = None;
+        self.sortable = SortableState::default();
+        self.sortable_version = self.sortable_version.wrapping_add(1);
         self.watched.clear();
         self.quotes.clear();
         self.feed = FeedState::Idle;
@@ -755,7 +694,8 @@ impl State {
         self.search_errors.clear();
         self.clear_confirm = false;
         self.mode = ListMode::None;
-        self.reorder = None;
+        self.sortable = SortableState::default();
+        self.sortable_version = 0;
         self.mobile = cfg!(any(target_os = "android", target_os = "ios"));
         self.next_refresh = 0.0;
     }

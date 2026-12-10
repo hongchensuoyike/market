@@ -47,13 +47,66 @@ fn watchlist(s: &mut State) {
 }
 
 fn watchlist_reorder(s: &mut State) {
+    use rune_kit::sortable::{
+        SortableEvent, SortableGroupLayout, SortableItemLayout, SortableLayout,
+    };
+
     i18n::set_locale(0);
     s.scene_state();
     fill(s);
-    // A lifted row only exists in the drag mode: the hold is gone.
+    // A floating copy and its insertion line exist only in the drag mode.
     s.set_list_mode(ListMode::Reorder);
+
+    // The scene has no input, so hand the reorder machine the rows as the 390 pt page lays
+    // them out (32 pt band + 42 pt control bar) and lift the second row one slot down.
+    let row_h = s.row_h() + 1.0;
+    let top = 74.0;
+    let items: Vec<SortableItemLayout> = s
+        .watched
+        .iter()
+        .enumerate()
+        .map(|(i, row)| SortableItemLayout {
+            id: row.key(),
+            label: row.title(),
+            rect: [12.0, top + i as f32 * row_h, 366.0, row_h],
+        })
+        .collect();
+    let layout = SortableLayout {
+        groups: vec![SortableGroupLayout {
+            id: None,
+            label: String::new(),
+            header_rect: None,
+            body_rect: Some([12.0, top, 366.0, 4.0 * row_h]),
+            collapsed: false,
+            items,
+        }],
+        viewport_rect: Some([0.0, top, 390.0, 705.0]),
+        scroll_offset: 0.0,
+        max_scroll: 0.0,
+    };
     let key = s.watched[1].key();
-    s.begin_reorder(&key);
+    let label = s.watched[1].title();
+    let grab_y = row_h * 0.5;
+    let _ = s.sortable.step(
+        SortableEvent::PointerDown {
+            item_id: key,
+            item_label: label,
+            group: None,
+            index: 1,
+            point: [195.0, top + row_h + grab_y],
+            grab_offset: [183.0, grab_y],
+        },
+        &layout,
+    );
+    let _ = s.sortable.step(
+        SortableEvent::PointerMove {
+            // Past the next row's midpoint, so the landing slot has opened below it.
+            point: [195.0, top + 2.0 * row_h + grab_y + 6.0],
+            dt_secs: 0.0,
+            repeat: false,
+        },
+        &layout,
+    );
 }
 
 fn watchlist_drag(s: &mut State) {

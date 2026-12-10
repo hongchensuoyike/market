@@ -321,11 +321,11 @@ fn the_plain_list_has_no_sideways_or_hold_gesture() {
     // the drag mode's.
     rt.pointer_down(x, y);
     rt.frame(0.8);
-    assert!(rt.state.reorder.is_none(), "a hold is not a reorder");
+    assert!(!rt.state.sortable.is_active(), "a hold is not a reorder");
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert!(rt.state.reorder.is_none());
+    assert!(!rt.state.sortable.is_active());
     assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT", "the order is untouched");
 }
 
@@ -366,42 +366,36 @@ fn the_drag_mode_scrolls_the_list_while_a_row_is_held_at_the_edge() {
 
     // Lift the first row, then hold it still inside the body's bottom edge band.
     rt.pointer_down(x, y);
-    rt.pointer_move(x, y + 20.0);
+    rt.pointer_move(x, y + 12.0);
     rt.frame(1.0 / 60.0);
     rt.pointer_move(x, edge_y);
     rt.frame(1.0 / 60.0);
+    assert_eq!(
+        rt.state.sortable.dragging_id(),
+        Some("binance/C0USDT"),
+        "the row floats in the drag mode"
+    );
     let (_, offset_before) = rt.scroll_offset_f64("body").unwrap();
-    let index_before = rt
-        .state
-        .watched
-        .iter()
-        .position(|row| row.key() == "binance/C0USDT")
-        .unwrap();
 
-    for _ in 0..40 {
+    for _ in 0..60 {
         rt.frame(1.0 / 60.0);
     }
     rt.settle_all();
     let (_, offset_after) = rt.scroll_offset_f64("body").unwrap();
-    let index_after = rt
-        .state
-        .watched
-        .iter()
-        .position(|row| row.key() == "binance/C0USDT")
-        .unwrap();
     assert!(
-        offset_after > offset_before + 100.0,
+        offset_after > offset_before + 50.0,
         "the held row scrolls the list: {offset_before} -> {offset_after}"
     );
-    assert!(
-        index_after > index_before,
-        "the dragged row travels with the scroll: {index_before} -> {index_after}"
+    assert_eq!(
+        rt.state.watched[0].key(),
+        "binance/C0USDT",
+        "the list does not reorder under the floating copy"
     );
 
     rt.pointer_up(x, edge_y);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert!(rt.state.reorder.is_none());
+    assert!(!rt.state.sortable.is_active());
     let saved = rt
         .state
         .prefs
@@ -410,8 +404,8 @@ fn the_drag_mode_scrolls_the_list_while_a_row_is_held_at_the_edge() {
         .position(|row| row.key() == "binance/C0USDT")
         .unwrap();
     assert!(
-        saved > index_before,
-        "the reordered list was saved: {saved} after {index_before}"
+        saved > 2,
+        "the row landed where the scroll took it: {saved}"
     );
 }
 
@@ -1943,20 +1937,48 @@ fn the_drag_mode_moves_a_row_without_a_hold() {
         gx + gw
     );
 
-    // A drag from rest: no 200 ms hold, the first travel moves the row.
+    // A drag from rest: the row floats at the pointer with an insertion line, while the list
+    // itself is untouched until the release.
     let (x, y) = rt.find("row/binance/BTCUSDT").unwrap();
+    let rest_y = rt.presented("row/binance/BTCUSDT").unwrap().0[1];
+    let next_y = rt.presented("row/binance/ETHUSDT").unwrap().0[1];
     rt.pointer_down(x, y);
-    rt.pointer_move(x, y + 70.0);
+    rt.pointer_move(x, y + 20.0);
     rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(rt.state.reorder.is_some(), "the row lifts on the move alone");
-    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
-    assert_eq!(rt.state.watched[1].key(), "binance/BTCUSDT");
+    assert_eq!(
+        rt.state.sortable.dragging_id(),
+        Some("binance/BTCUSDT"),
+        "the row lifts on the first travel"
+    );
+    let lifted_y = rt.presented("row/binance/BTCUSDT").unwrap().0[1];
+    assert!(
+        (lifted_y - (rest_y + 20.0)).abs() < 4.0,
+        "the row follows the pointer: {lifted_y} vs {}",
+        rest_y + 20.0
+    );
+    assert_eq!(
+        rt.state.watched[0].key(),
+        "binance/BTCUSDT",
+        "the list order waits for the release"
+    );
 
+    // Past half a slot, the row below springs out of the way.
+    rt.pointer_move(x, y + 70.0);
+    for _ in 0..40 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    let shifted_y = rt.presented("row/binance/ETHUSDT").unwrap().0[1];
+    assert!(
+        shifted_y < next_y - 40.0,
+        "the next row opens the landing slot: {shifted_y} vs {next_y}"
+    );
     rt.pointer_up(x, y + 70.0);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert!(rt.state.reorder.is_none());
+    assert!(!rt.state.sortable.is_active());
+    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
+    assert_eq!(rt.state.watched[1].key(), "binance/BTCUSDT");
     assert_eq!(rt.state.prefs.watched[0].key(), "binance/ETHUSDT");
 
     // In the mode a row press is the drag gesture, never the K-line modal.

@@ -105,17 +105,18 @@ assets/app-icon/ the app icon master, its PNG set and the Windows .ico
   control clears the query, the one beside the field closes the page.
 - The plain list has no row gesture beyond the tap: no sideways swipe, no press-and-hold
   reorder, no right-click menu. A press that travels is a drag, and a drag never lands as the
-  row's tap, so swiping a row opens nothing. Reordering is only the drag mode: the finger
-  moves the row from where it lands, the list cannot pan while the mode is on, and the list
-  reorders live across row slots and saves on release. The drag starts at the first travel,
-  so a tap neither lifts a row nor dims the list. A lifted row grows a brand border, a shadow
-  and a grip badge where the quote was, and the rest of the list dims, so the movement is
-  visible; a row held near the list's top or bottom edge scrolls the list, and the scroll is
-  part of the drag's travel, so a long list can be sorted past the visible rows. `Ctrl+↑/↓` on
-  a focused row is the keyboard and assistive-technology path. The batch-delete mode puts a
-  delete button where each row's quote was, and the drag mode puts a grip badge there, so a
-  row says how it can be moved before it moves. An edit mode owns the row, so pressing it opens
-  no modal; the mode ends when the list is emptied or the watchlist is left.
+  row's tap, so swiping a row opens nothing. Reordering is only the drag mode, and it is the
+  kit's sortable list: the pressed row lifts into a raised card that follows the finger, the
+  rows around it spring aside to open the landing slot, and the data order changes only on
+  release (a cancelled drag changes nothing). The mode cannot pan. A row held near the list's
+  top or bottom edge auto-scrolls it with the kit's 48 pt / 60–600 pt/s ramp, and the lifted
+  row keeps up with the scroll (a host-level copy keeps it visible once its own row scrolls
+  out). Keyboard and assistive technology use the kit's Space/Enter lift, arrows, Home/End and
+  Alt+Arrow direct moves in the drag mode; `Ctrl+↑/↓` on a focused row is the plain list's
+  path. The batch-delete mode puts a delete button where each row's quote was, and the drag
+  mode puts a grip badge there, so a row says how it can be moved before it moves. An edit
+  mode owns the row, so pressing it opens no modal; the mode ends when the list is emptied or
+  the watchlist is left.
 - Tapping a row opens the K-line modal for that row's own exchange and pair. Its header shows
   open/high/low/close and one row with turnover in the quote asset and volume in the base
   asset, each label on the same line as its figure. The body is a candle plot with one date

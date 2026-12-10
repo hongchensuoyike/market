@@ -1,34 +1,21 @@
 //! The watchlist tab: one row per exchange/pair, and a footer only when a refresh failed.
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-
 use rune::tok::motion;
-use rune::{
-    Drag, DragAutoScroll, DragHandler, El, GrowthSpec, Key, KeyEvent, KeyHandler, Phase,
-    ScrollPos, StateAccess, Tx, col, el, row, text,
+use rune::{El, GrowthSpec, Key, KeyEvent, KeyHandler, StateAccess, Tx, col, el, row, text};
+use rune_kit::sortable::{
+    SortableDragPresentation, SortableItem, SortableList, SortableMove, watch_scroll_viewport,
 };
 
 use crate::app::{ListMode, Screen, State};
 use crate::model::Watched;
-use crate::theme::{AppTheme, metrics};
+use crate::theme::{self, AppTheme, metrics};
 use crate::ui::{self, icons};
 
-/// The drag mode scrolls the list while a lifted row is held near the viewport's edge. These
-/// are the framework's own sortable reorder defaults: a 48 pt band, a slow quadratic ramp
-/// from 60 to 600 pt/s, and the band capped at 40% of the viewport so the centre never moves.
-const DRAG_EDGE_ZONE: f32 = 48.0;
-const DRAG_MIN_SPEED: f32 = 60.0;
-const DRAG_MAX_SPEED: f32 = 600.0;
-
-/// The list viewport's current vertical offset, kept for the life of the runtime: the drag
-/// handlers read it across view rebuilds, so it cannot be a plain value built with the view.
-#[derive(Default)]
-struct ScrollTrack(Cell<f32>);
-
-fn scroll_offset() -> Rc<RefCell<ScrollTrack>> {
-    rune::runtime_slot(ScrollTrack::default, None)
-}
+/// The drag mode's list key: its rows, virtual body, floating copy and insertion bar all hang
+/// off it.
+const SORTABLE: &str = "watchlist-sort";
+/// The page's scroll viewport key, shared by the plain list and the sortable one.
+const BODY: &str = "body";
 
 pub fn watchlist(s: &State, t: &AppTheme) -> El {
     let body = if s.watched.is_empty() {
@@ -51,25 +38,15 @@ pub fn watchlist(s: &State, t: &AppTheme) -> El {
                     .w(220.0),
                 ),
             ))
+    } else if s.mode == ListMode::Reorder {
+        // The sortable list follows the finger with a floating copy and an insertion line
+        // where the row will land, and scrolls the page at its edges. It targets the page's
+        // own viewport, so the control bar stays fixed above it.
+        let body = ui::body_fixed(vec![sortable_list(s, t)]);
+        watch_scroll_viewport(body, SORTABLE)
     } else {
         // The control bar is the page's fixed header, so the list starts right under it.
-        // The list tracks its scroll offset and scrolls itself while the drag mode holds a row
-        // at an edge, so a long watchlist can be sorted past the visible rows.
-        let scroll_y = scroll_offset();
-        let track = Rc::clone(&scroll_y);
-        let mut body = ui::body_fixed(vec![list(s, t, &scroll_y)])
-            .on_scroll_offset(move |at: ScrollPos| track.borrow().0.set(at.offset[1]));
-        // Only the drag mode holds a row at an edge on purpose; a plain list's drag is just a
-        // press that went nowhere (and must never double as a pan or a delete).
-        if s.mode == ListMode::Reorder {
-            body = body.scroll_drag_auto_scroll(
-                DragAutoScroll::new(DRAG_EDGE_ZONE, DRAG_MAX_SPEED)
-                    .min_speed(DRAG_MIN_SPEED)
-                    .max_zone_fraction(0.4)
-                    .on_pointer_drag(true),
-            );
-        }
-        body
+        ui::body_fixed(vec![list(s, t)])
     };
 
     let foot = ui::feed_footer(t, "watchlist", s.feed_error());
@@ -157,9 +134,9 @@ fn mode_button(
     .checked(s.mode == mode)
 }
 
-fn list(s: &State, t: &AppTheme, scroll_y: &Rc<RefCell<ScrollTrack>>) -> El {
+/// The plain and batch-delete lists: fixed-height virtual rows, no pointer reordering.
+fn list(s: &State, t: &AppTheme) -> El {
     let theme = *t;
-    let scroll_y = Rc::clone(scroll_y);
     col()
         .key("watchlist/list")
         .w_full()
@@ -170,47 +147,67 @@ fn list(s: &State, t: &AppTheme, scroll_y: &Rc<RefCell<ScrollTrack>>) -> El {
             |s: &State, i| format!("watchlist/row/{}", s.watched[i].key()).into(),
             move |s: &State, i| {
                 let watched = &s.watched[i];
-                row_widget(s, &theme, watched, i + 1 == s.watched.len(), &scroll_y)
+                row_widget(s, &theme, watched, i + 1 == s.watched.len(), false)
             },
         )
 }
 
+/// The drag mode's list: the kit's sortable list lifts the pressed row out of its slot and
+/// glues it to the pointer, opens the landing slot between the other rows with springs, and
+/// commits the move on release. The same 48 pt edge band and 60–600 pt/s ramp as the kit's
+/// other sortable lists scrolls a long list while the row is held at an edge.
+fn sortable_list(s: &State, t: &AppTheme) -> El {
+    let theme = *t;
+    let kit = theme::kit(t.dark);
+    SortableList::new(SORTABLE)
+        .label(crate::t!("nav.watchlist"))
+        .gap(0.0)
+        .scroll_viewport_key(BODY)
+        .drag_presentation(SortableDragPresentation::Lift)
+        .virtual_rows_version(s.sortable_version)
+        .virtual_rows(
+            s.watched.len(),
+            s.row_h() + 1.0,
+            |s: &State, i| s.watched[i].key().into(),
+            move |s: &State, i| {
+                let watched = &s.watched[i];
+                let key = watched.key();
+                let title = watched.title();
+                SortableItem::new(
+                    key,
+                    title,
+                    row_widget(s, &theme, watched, i + 1 == s.watched.len(), true),
+                )
+            },
+        )
+        .state(&s.sortable, |s: &mut State| &mut s.sortable)
+        .on_move(|s: &mut State, mv: SortableMove| {
+            s.move_watched(mv.from_index, mv.to_index);
+        })
+        .build(&kit)
+}
+
+/// One row. `sortable` rows are owned by the sortable slot (its press, drag, keyboard and
+/// accessibility); a plain row owns its own tap and Ctrl+arrow path.
 fn row_widget(
     s: &State,
     t: &AppTheme,
     watched: &Watched,
     last: bool,
-    scroll_y: &Rc<RefCell<ScrollTrack>>,
+    sortable: bool,
 ) -> El {
     let key = watched.key();
-    let reordering = s.reorder.is_some();
-    let dragging = s.is_reordering(&key);
+    let dragging = sortable && s.sortable.dragging_id() == Some(key.as_str());
     let press = watched.clone();
     let keys_key = key.clone();
     let title = watched.title();
     let mut content = row()
         .key(format!("row/{key}"))
-        .focusable(true)
         .w_full()
         .h(s.row_h())
         .gap(12.0)
         .center_y()
         .motion(motion::SNAPPY)
-        .on_key_handler(KeyHandler::from_erased(
-            move |state: StateAccess<'_>, ev: &KeyEvent, _| {
-                let Some(state) = state.cast::<State>() else {
-                    return false;
-                };
-                if !ev.mods.ctrl {
-                    return false;
-                }
-                match ev.key {
-                    Key::Up => state.move_row(&keys_key, -1),
-                    Key::Down => state.move_row(&keys_key, 1),
-                    _ => false,
-                }
-            },
-        ))
         .child(ui::coin_avatar(
             s,
             t,
@@ -237,84 +234,81 @@ fn row_widget(
                         .truncate(),
                 ),
         )
-        .child(if dragging {
-            drag_handle(t, &key)
-        } else if s.mode == ListMode::Reorder {
-            mode_grip(t, &key)
+        .child(if sortable {
+            if dragging {
+                drag_handle(t, &key)
+            } else {
+                mode_grip(t, &key)
+            }
         } else if s.mode == ListMode::Delete {
             delete_button(t, &key, &title)
         } else {
             ui::quote_cell(t, s.quotes.get(&key), s.up_color())
         });
 
-    // The plain list's row is the K-line control; an edit mode owns the press for its drag or
-    // its delete, so the row itself does nothing. The drag handler only marks travel: the
+    // The plain list's row is the K-line control; an edit mode owns the press for its delete,
+    // and the sortable list owns it for its drag. The drag handler only marks travel: the
     // runtime makes a press that moved a drag, and a drag never lands as the row's tap.
-    if s.mode == ListMode::None {
+    if !sortable {
         content = content
-            .role("button")
-            .label(crate::tf!("chart.view", &[("pair", &title)]))
-            .on_drag(|_: &mut State, _: &mut Drag, _: &mut Tx| {})
-            .on_press(move |s: &mut State| s.open_chart(press.clone()));
-    }
-
-    // The drag mode moves the row from where the finger lands; the lift starts on the first
-    // travel, not at the press, so a tap neither lifts a row nor dims the list.
-    if s.mode == ListMode::Reorder {
+            .focusable(true)
+            .on_key_handler(KeyHandler::from_erased(
+                move |state: StateAccess<'_>, ev: &KeyEvent, _| {
+                    let Some(state) = state.cast::<State>() else {
+                        return false;
+                    };
+                    if !ev.mods.ctrl {
+                        return false;
+                    }
+                    match ev.key {
+                        Key::Up => state.move_row(&keys_key, -1),
+                        Key::Down => state.move_row(&keys_key, 1),
+                        _ => false,
+                    }
+                },
+            ));
+        if s.mode == ListMode::None {
+            content = content
+                .role("button")
+                .label(crate::tf!("chart.view", &[("pair", &title)]))
+                .on_drag(|_: &mut State, _: &mut rune::Drag, _: &mut Tx| {})
+                .on_press(move |s: &mut State| s.open_chart(press.clone()));
+        }
+        let up_key = key.clone();
+        let down_key = key.clone();
         content = content
-            .touch_drags_at_once()
-            .on_drag_handler(reorder_drag(key.clone(), Rc::clone(scroll_y)));
+            .a11y_action(
+                "move_up",
+                crate::t!("watchlist.move_up"),
+                move |s: &mut State, _: &mut Tx| {
+                    s.move_row(&up_key, -1);
+                },
+            )
+            .a11y_action(
+                "move_down",
+                crate::t!("watchlist.move_down"),
+                move |s: &mut State, _: &mut Tx| {
+                    s.move_row(&down_key, 1);
+                },
+            );
     }
-
-    // A lifted row grows past its slot: a card with a brand edge and a shadow, so its movement
-    // shows over the dimmed list.
-    if dragging {
-        content = content
-            .fill(t.surface)
-            .radius(14.0)
-            .clip_rounded(14.0)
-            .border(1.5, t.brand.alpha(0.55))
-            .shadow(6.0, 18.0, t.shadow)
-            .scale(1.03);
-    }
-
-    let up_key = key.clone();
-    let down_key = key.clone();
-    content = content
-        .a11y_action(
-            "move_up",
-            crate::t!("watchlist.move_up"),
-            move |s: &mut State, _: &mut Tx| {
-                s.move_row(&up_key, -1);
-            },
-        )
-        .a11y_action(
-            "move_down",
-            crate::t!("watchlist.move_down"),
-            move |s: &mut State, _: &mut Tx| {
-                s.move_row(&down_key, 1);
-            },
-        );
 
     let mut block = col()
         .key(format!("watchlist/block/{key}"))
         .w_full()
-        .role("listitem")
-        .label(title.clone())
         .motion(motion::SNAPPY)
         .child(content);
+    if !sortable {
+        block = block.role("listitem").label(title.clone());
+    }
     if !last {
         block = block.child(ui::divider(t));
-    }
-    // Dim the rest of the list so the lifted row reads as the one being moved.
-    if reordering && !dragging {
-        block = block.opacity(0.45);
     }
     block
 }
 
-/// The badge that replaces a lifted row's quote: a filled handle, so holding a row visibly
-/// changes it before any movement.
+/// The badge on the floating copy, where a moving row's quote would be: a filled handle, so
+/// the lifted row reads as the one being moved.
 fn drag_handle(t: &AppTheme, key: &str) -> El {
     row()
         .key(format!("watchlist/drag-handle/{key}"))
@@ -361,33 +355,4 @@ fn delete_button(t: &AppTheme, key: &str, title: &str) -> El {
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.remove(&press_key))
         .child(icons::trash(17.0, t.danger))
-}
-
-/// The drag mode's gesture: the finger moves the row from where it lands. The reorder starts
-/// at the first travel, not at the press, so a tap neither lifts a row nor dims the list. The
-/// list's own scroll is part of the travel, so a row held at an edge keeps moving past the
-/// rows that were on screen when the drag began.
-fn reorder_drag(key: String, scroll_y: Rc<RefCell<ScrollTrack>>) -> DragHandler {
-    DragHandler::from_erased(move |state: StateAccess<'_>, d: &mut Drag, tx: &mut Tx| {
-        let Some(state) = state.cast::<State>() else {
-            return;
-        };
-        match d.phase {
-            Phase::Down => d.data = scroll_y.borrow().0.get(),
-            Phase::Move => {
-                if state.reorder.is_none() {
-                    if !state.begin_reorder(&key) {
-                        return;
-                    }
-                    d.data = scroll_y.borrow().0.get();
-                }
-                if !state.drag_reorder(d.dy + scroll_y.borrow().0.get() - d.data) {
-                    // Nothing moved this frame: a live-only frame is enough.
-                    tx.live_only();
-                }
-            }
-            Phase::Up if d.cancelled() => state.cancel_reorder(),
-            Phase::Up => state.end_reorder(),
-        }
-    })
 }
