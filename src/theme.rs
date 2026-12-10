@@ -128,4 +128,14 @@ pub mod metrics {
     pub const MENU_ICON: f32 = 26.0;
     pub const PHONE_W: f32 = 390.0;
     pub const PHONE_H: f32 = 844.0;
+    /// The desktop window keeps the phone's 390 pt width; only its height is user-resizable.
+    /// This is the floor, the titlebar band included, so the tabs, a scrollable body and a
+    /// row all still fit.
+    pub const WINDOW_H_MIN: f32 = 480.0;
+    /// winit takes one (width, height) maximum pair, so the height limit is a finite number
+    /// past any display: it reads as "no height limit".
+    pub const WINDOW_H_MAX: f32 = 10_000.0;
+    /// A screen at least this wide is a tablet rather than a phone: it keeps the phone's
+    /// column instead of stretching it across the display.
+    pub const TABLET_MIN_W: f32 = 600.0;
 }

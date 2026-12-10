@@ -8,7 +8,9 @@ use crate::theme::{AppTheme, metrics};
 use crate::ui::icons;
 use crate::ui::CAPTION;
 
-pub fn titlebar(t: &AppTheme) -> El {
+/// The desktop band: the app name, then the three window controls. The window is free in
+/// height and fixed in width, so maximizing only ever adds rows to the page below.
+pub fn titlebar(t: &AppTheme, maximized: bool) -> El {
     row()
         .key("window/titlebar")
         .w_full()
@@ -33,6 +35,21 @@ pub fn titlebar(t: &AppTheme) -> El {
             crate::t!("common.minimize"),
             icons::minimize(13.0, t.muted),
             |tx| tx.minimize(),
+        ))
+        .child(window_button(
+            t,
+            "window/maximize",
+            if maximized {
+                crate::t!("common.restore")
+            } else {
+                crate::t!("common.maximize")
+            },
+            if maximized {
+                icons::restore(13.0, t.muted)
+            } else {
+                icons::maximize(13.0, t.muted)
+            },
+            |tx| tx.toggle_maximized(),
         ))
         .child(window_button(
             t,
@@ -193,10 +210,13 @@ pub fn screen(
     body: El,
     footer: Option<El>,
 ) -> El {
+    // The page fills what the titlebar band leaves, not the window: a taller window is a
+    // taller page (the body scrolls in the extra room), and a phone still fills all of it.
     let mut root = col()
         .key("screen")
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .min_h(0.0)
         .fill(t.bg);
     if let Some(top) = top {
         root = root.child(top);

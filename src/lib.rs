@@ -19,6 +19,7 @@ mod tests;
 use app::State;
 use rune::{App, AppSpec, Tx, WindowOptions};
 use scenes::SCENES;
+use theme::metrics;
 
 fn poll(state: &mut State, clock: f64, tx: &mut Tx) -> bool {
     state.tick(clock, tx)
@@ -28,9 +29,10 @@ pub fn start() {
     // The window, taskbar, Alt+Tab and app-switcher icon, before any window opens.
     icon::install();
 
-    // The desktop window is the 390 x 844 phone plus the 32-point band the app draws itself.
-    // Headless snapshots use the same size, so the band is not clipped above a shorter viewport.
-    let size = (390.0, 844.0 + 32.0);
+    // The window opens at the phone's 390 x 844 plus the 32-point band the app draws itself,
+    // and the height then belongs to the user: the width stays pinned at 390 (see `view`).
+    // Headless snapshots use the same opening size unless `--size` says otherwise.
+    let size = (metrics::PHONE_W, metrics::PHONE_H + metrics::TITLEBAR_H);
     let spec = AppSpec::<State> {
         scenes: SCENES,
         poll: Some(poll),
@@ -40,12 +42,16 @@ pub fn start() {
 
     let app = App::new(spec)
         .centered()
-        .fit_content_height()
-        .titlebar(rune::Titlebar::new(32.0).controls(false))
+        .titlebar(rune::Titlebar::new(metrics::TITLEBAR_H).controls(false))
+        // The phone's width stays fixed, the window height belongs to the user: the same
+        // min/max width pins ordinary dragging, and `view` re-asserts the width after a
+        // window-manager snap/tile that bypasses the hint. The height spans from a usable
+        // floor to effectively no cap, so the maximize button only ever adds rows.
         .window_options(
             WindowOptions::default()
-                .min_size((390.0, 844.0 + 32.0))
-                .resizable(false),
+                .resizable(true)
+                .min_size((metrics::PHONE_W, metrics::WINDOW_H_MIN))
+                .max_size((metrics::PHONE_W, metrics::WINDOW_H_MAX)),
         )
         .on_close(|state: &mut State, _tx: &mut Tx| state.close());
 

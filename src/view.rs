@@ -9,9 +9,13 @@ use crate::ui;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let t = theme::theme(s.is_dark(cx.system_dark()));
+    let maximized = cx.is_maximized();
     // A phone is the device itself: no desktop titlebar band, and the app owns the
     // gap below the system status bar.
     let titlebar = !s.mobile && has_titlebar(cx);
+    // A tablet is not a phone stretched across the glass: like the desktop window it keeps
+    // the phone's 390 pt column and only its height follows the screen.
+    let phone_column = titlebar || (s.mobile && cx.window_size().0 > metrics::TABLET_MIN_W);
     // Each tab is a page with the bottom bar; only the chart and the clear dialog layer
     // over it.
     let screen = match s.screen {
@@ -27,23 +31,40 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.clear_confirm {
         layers.push(clear_dialog(&t));
     }
-    let phone = el()
+    let phone = col()
         .key("phone")
-        .w(metrics::PHONE_W)
-        .h(metrics::PHONE_H)
         .fill(t.bg)
         .child(screen)
         .children(layers);
 
     if titlebar {
+        // The desktop window: the phone's 390 pt width, the height the user gives it. The root
+        // spans the window, so a window-manager snap/tile that bypasses the min/max hints still
+        // lays the page out at the phone's width; the page then fills what the band leaves, so a
+        // taller window is more list, never a scaled-up list.
         col()
             .key("window")
             .w(metrics::PHONE_W)
-            .h(metrics::PHONE_H + metrics::TITLEBAR_H)
+            .h_full()
             .items_center()
             .fill(t.bg)
-            .child(ui::titlebar(&t))
-            .child(phone)
+            .on_layout_tx(|_: &mut State, rect: [f32; 4], tx: &mut rune::Tx| {
+                if let Some(size) = snapped_to_phone_width(rect) {
+                    tx.resize_window_instant(size);
+                }
+            })
+            .child(ui::titlebar(&t, maximized))
+            .child(phone.w_full().grow(1.0).min_h(0.0))
+    } else if phone_column {
+        // A tablet portrait or landscape: the same column as the desktop window, centred, with
+        // only the height following the screen.
+        col()
+            .key("frame")
+            .w_full()
+            .h_full()
+            .items_center()
+            .fill(t.bg)
+            .child(phone.w(metrics::PHONE_W).h_full())
     } else {
         // A phone runs edge to edge: the window includes the status and navigation bars, and the
         // page fills all of it. The platform safe area is never applied — the phone-top setting
@@ -57,6 +78,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .fill(t.bg)
             .child(phone.w_full().h_full())
     }
+}
+
+/// The size the window has to be pulled back to after a window manager assigned a width the
+/// min/max hints could not stop (Win+Left, Snap Layouts, a tiling compositor), or `None` when
+/// it already has the phone's width. The height is always the one the user got.
+pub(crate) fn snapped_to_phone_width([_, _, w, h]: [f32; 4]) -> Option<(f32, f32)> {
+    (h > 0.0 && (w - metrics::PHONE_W).abs() > 0.5).then_some((metrics::PHONE_W, h))
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]

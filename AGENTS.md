@@ -167,7 +167,7 @@ assets/app-icon/ the app icon master, its PNG set and the Windows .ico
 - No explanatory copy on screens. Labels, errors and real warnings only.
 - Every screen/sub-state gets a scene that runs without network, keys or the clock. Look at the
   `--scale 2` PNG after UI changes; a clipped row passes `cargo check`.
-- The desktop window is fixed: 390 × 844 content + 32 pt band, no maximize, no resize.
+- The desktop window keeps the phone's 390 pt width and a user-resizable height (480 pt floor, band included): maximizing adds rows, never a scaled page. A window-manager snap/tile that bypasses the min/max hints is pulled back to 390 pt in `view`. A tablet keeps the same centred column with the screen's height.
 - Keep `Cargo.toml`'s `[patch.crates-io]` entries identical to `../rune/Cargo.toml`.
 
 ## Finding Rune answers

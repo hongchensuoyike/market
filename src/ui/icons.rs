@@ -85,3 +85,20 @@ const MINIMIZE: Icon = mark!("minimize", r#"<path d="M5.4 12h13.2" stroke-width=
 pub fn minimize(size: f32, color: Color) -> El {
     glyph(&MINIMIZE, size, color)
 }
+
+const MAXIMIZE: Icon = mark!(
+    "maximize",
+    r#"<rect x="5.4" y="5.4" width="13.2" height="13.2" rx="1.6" stroke-width="1.8"/>"#
+);
+pub fn maximize(size: f32, color: Color) -> El {
+    glyph(&MAXIMIZE, size, color)
+}
+
+/// The restore glyph: the maximized window's two panes.
+const RESTORE: Icon = mark!(
+    "restore",
+    r#"<rect x="4.6" y="7.4" width="10.4" height="10.4" rx="1.4" stroke-width="1.8"/><path d="M8.2 7.1V6.2a1.6 1.6 0 0 1 1.6-1.6h8a1.6 1.6 0 0 1 1.6 1.6v8a1.6 1.6 0 0 1-1.6 1.6h-.9" stroke-width="1.8"/>"#
+);
+pub fn restore(size: f32, color: Color) -> El {
+    glyph(&RESTORE, size, color)
+}

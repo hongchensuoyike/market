@@ -72,6 +72,8 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("common.clear", ["Clear", "清空"]),
     ("common.close", ["Close", "关闭"]),
     ("common.minimize", ["Minimize", "最小化"]),
+    ("common.maximize", ["Maximize", "最大化"]),
+    ("common.restore", ["Restore", "还原"]),
     ("common.retry", ["Retry", "重试"]),
     ("common.back", ["Back", "返回"]),
     ("error.timeout", ["Request timed out", "请求超时"]),

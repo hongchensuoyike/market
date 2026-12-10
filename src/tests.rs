@@ -725,6 +725,159 @@ fn phone_layout_controls_only_appear_without_a_titlebar() {
 }
 
 #[test]
+fn a_taller_window_keeps_the_phone_column_and_grows_the_page() {
+    let mut rt = desktop_window((390.0, 1200.0));
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [x, y, w, h] = rt.presented("window/titlebar").unwrap().0;
+    assert_eq!(
+        (x, y, w, h),
+        (0.0, 0.0, 390.0, 32.0),
+        "the band keeps the phone's width"
+    );
+    let [_, page_y, page_w, page_h] = rt.presented("screen").unwrap().0;
+    assert_eq!(
+        (page_y, page_w, page_h),
+        (32.0, 390.0, 1168.0),
+        "the page fills what the band leaves"
+    );
+    let [_, nav_y, nav_w, nav_h] = rt.presented("menu").unwrap().0;
+    assert_eq!(nav_w, 390.0, "the tabs keep the phone's width");
+    assert_eq!(nav_y + nav_h, 1200.0, "the tabs sit on the window's edge");
+    let [_, body_y, _, body_h] = rt.presented("body").unwrap().0;
+    assert!(
+        body_y + body_h <= nav_y + 0.5 && body_h > 900.0,
+        "the extra height is rows, not a scaled page: {body_y}+{body_h} vs {nav_y}"
+    );
+
+    // The same page in the opening 876: the shorter window is the same layout with a shorter
+    // list, so the phone's column is what the window's height changes.
+    let mut short = desktop_window((390.0, 876.0));
+    short.frame(0.0);
+    short.settle_all();
+    let short_body = short.presented("body").unwrap().0[3];
+    assert!(
+        body_h > short_body + 300.0,
+        "taller window, taller list: {body_h} vs {short_body}"
+    );
+}
+
+#[test]
+fn a_window_manager_snap_asks_for_the_phone_width_back() {
+    // Win+Left, Snap Layouts and a tiling compositor assign a rect the min/max hints cannot
+    // stop: the root asks for the phone's width again and keeps the height the user got.
+    assert_eq!(
+        crate::view::snapped_to_phone_width([0.0, 0.0, 620.0, 1000.0]),
+        Some((390.0, 1000.0))
+    );
+    assert_eq!(
+        crate::view::snapped_to_phone_width([0.0, 0.0, 390.0, 1200.0]),
+        None,
+        "a window already at the phone's width is left alone"
+    );
+    assert_eq!(
+        crate::view::snapped_to_phone_width([0.0, 0.0, 390.0, 0.0]),
+        None,
+        "nothing to pull back before the window has a height"
+    );
+}
+
+#[test]
+fn a_tablet_keeps_the_phone_column_centred_and_lets_only_the_height_grow() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.mobile = true;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (800.0, 1200.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [x, y, w, h] = rt.presented("phone").unwrap().0;
+    assert_eq!((x, w), (205.0, 390.0), "the column keeps the phone's width");
+    assert_eq!((y, h), (0.0, 1200.0), "the height follows the screen");
+    assert!(
+        rt.presented("window/titlebar").is_none(),
+        "a tablet draws no desktop band"
+    );
+}
+
+#[test]
+fn the_titlebar_offers_maximize_until_the_window_is_maximized() {
+    let mut rt = desktop_window((390.0, 876.0));
+    crate::i18n::set_locale(0);
+    rt.frame(0.0);
+    rt.settle_all();
+
+    assert_eq!(
+        element_label(&rt, "window/maximize").as_deref(),
+        Some("Maximize")
+    );
+    let [min_x, _, _, _] = rt.presented("window/minimize").unwrap().0;
+    let [max_x, _, max_w, _] = rt.presented("window/maximize").unwrap().0;
+    let [close_x, _, _, _] = rt.presented("window/close").unwrap().0;
+    assert!(
+        min_x < max_x && max_x + max_w <= close_x,
+        "the controls read minimize, maximize, close: {min_x} {max_x} {close_x}"
+    );
+
+    // The window system confirms the state; the same control then offers restore.
+    rt.set_maximized(true);
+    crate::i18n::set_locale(0);
+    rt.frame(0.0);
+    rt.settle_all();
+    assert_eq!(
+        element_label(&rt, "window/maximize").as_deref(),
+        Some("Restore"),
+        "a maximized window offers restore"
+    );
+}
+
+/// A desktop runtime whose window the app framed itself: headless runs draw no native
+/// controls, so the test supplies the band the Windows host would report.
+fn desktop_window(viewport: (f32, f32)) -> rune::Runtime<crate::app::State> {
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    // `State::default` reads the saved and system locale; pin the copy before the first frame.
+    crate::i18n::set_locale(0);
+    for i in 0..12 {
+        state.seed_quote(
+            Watched::new(
+                ExchangeId::Binance,
+                format!("C{i}USDT"),
+                format!("C{i}"),
+                "USDT",
+            ),
+            "1.23",
+            1.5,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        viewport,
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    let mut insets = rune::ChromeInsets::default();
+    insets.height = crate::theme::metrics::TITLEBAR_H;
+    rt.set_chrome_insets(insets);
+    rt
+}
+
+/// One element's accessibility label, looked up by key.
+fn element_label(rt: &rune::Runtime<crate::app::State>, key: &str) -> Option<String> {
+    rt.elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .and_then(|e| e.label)
+}
+#[test]
 fn layout_values_clamp_to_their_range() {
     let mut state = crate::app::State::default();
     state.scene_state();
