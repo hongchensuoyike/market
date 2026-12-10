@@ -125,7 +125,7 @@ pub mod metrics {
     pub const PAD: f32 = 12.0;
     pub const CARD_RADIUS: f32 = 16.0;
     pub const TITLEBAR_H: f32 = 32.0;
-    pub const MENU_ICON: f32 = 22.0;
+    pub const MENU_ICON: f32 = 26.0;
     pub const PHONE_W: f32 = 390.0;
     pub const PHONE_H: f32 = 844.0;
 }

@@ -6,7 +6,7 @@ use rune::{El, col, el, row, text};
 use crate::app::{Screen, State};
 use crate::theme::{AppTheme, metrics};
 use crate::ui::icons;
-use crate::ui::{CAPTION, MICRO};
+use crate::ui::CAPTION;
 
 pub fn titlebar(t: &AppTheme) -> El {
     row()
@@ -78,7 +78,6 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
         .offset(0.0, s.bottom_content_y())
         .child(nav_button(
             s,
-            t,
             "menu/watchlist",
             Screen::Watchlist,
             icons::watch(
@@ -93,7 +92,6 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
         ))
         .child(nav_button(
             s,
-            t,
             "menu/settings",
             Screen::Settings,
             icons::settings(
@@ -125,30 +123,23 @@ fn slot(s: &State, key: &'static str) -> El {
         .min_w(0.0)
         .h(s.bottom_bar_h() - 8.0)
         .center()
-        .gap(2.0)
         .radius(12.0)
 }
 
 fn nav_button(
     s: &State,
-    t: &AppTheme,
     key: &'static str,
     screen: Screen,
     icon: El,
     label: &'static str,
 ) -> El {
-    let active = s.screen == screen;
+    // Icon only: the label stays on the element for assistive technology.
     slot(s, key)
         .role("tab")
         .label(label)
-        .checked(active)
+        .checked(s.screen == screen)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| s.set_screen(screen, tx))
         .child(icon)
-        .child(
-            text(label)
-                .font(MICRO)
-                .color(if active { t.brand } else { t.faint }),
-        )
 }
 
 /// The watchlist footer. It only exists when the feed has something to report: the exchange
