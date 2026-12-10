@@ -105,10 +105,13 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   and the rest of the list dims, so the mode is visible before the first movement.
   `Ctrl+↑/↓` on a focused row is the keyboard and assistive-technology path.
 - Tapping a row opens the K-line modal for that row's own exchange and pair. Its header shows
-  exactly five candle fields (open, high, low, close, volume) and the body is a candle plot;
-  the fields read the candle under the pointer, the newest one when the pointer is off the
-  plot, and the plot itself carries no numbers. Day/week/month pick one 60-bar series at a
-  time. Header prices come from the exchange's raw decimal strings like every other price.
+  exactly five candle fields (open, high, low, close, volume) and the body is a candle plot
+  with one date row under it; the fields and the date read the candle under the pointer, the
+  newest one when the pointer is off the plot. The plot's height is four price rows — high,
+  open, close, low from the top — and the pointed row puts a dashed line and a labelled price
+  box beside the candle, flipping to the left when the candle leaves no room on the right.
+  Day/week/month pick one 60-bar series at a time. Every price comes from the exchange's raw
+  decimal string like every other price.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through
   `f64`; only the 24h change may be `f64`.
 - A row's coin logo is bundled art keyed by the exchange's base ticker (`assets/coin-icons`,

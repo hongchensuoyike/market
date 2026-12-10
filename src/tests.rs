@@ -1345,6 +1345,13 @@ fn volume_uses_one_compact_unit_and_keeps_small_values_exact() {
 }
 
 #[test]
+fn a_candle_date_is_its_utc_calendar_day() {
+    assert_eq!(crate::model::format_date(1_700_000_000_000), "2023-11-14");
+    assert_eq!(crate::model::format_date(1_767_225_600_000), "2026-01-01");
+    assert_eq!(crate::model::format_date(1_735_689_599_999), "2024-12-31");
+}
+
+#[test]
 fn binance_klines_keep_every_field_in_order() {
     let json = r#"[
       [1700000000000,"49856.41000000","50100.00000000","49500.00000000","50000.00000000","1234.56780000",1700086399999,"0",10,"0","0","0"],
@@ -1357,6 +1364,7 @@ fn binance_klines_keep_every_field_in_order() {
     assert_eq!(candles[0].low, "49500.00000000");
     assert_eq!(candles[0].close, "50000.00000000");
     assert_eq!(candles[0].volume, "1234.56780000");
+    assert_eq!(candles[0].time_ms, 1_700_000_000_000);
     assert_eq!(candles[1].close, "50100.00000000");
 }
 
@@ -1369,6 +1377,7 @@ fn okx_candles_are_reordered_oldest_first() {
     let candles = crate::exchanges::okx::parse_candles(json).unwrap();
     assert_eq!(candles.len(), 2);
     assert_eq!(candles[0].open, "48000");
+    assert_eq!(candles[0].time_ms, 1_700_000_000_000);
     assert_eq!(candles[1].close, "50100");
 }
 
@@ -1378,6 +1387,7 @@ fn chart_fixture(candles: usize) -> Vec<crate::model::Candle> {
             let open = 48_000.0 + i as f32 * 20.0;
             let close = open + if i % 2 == 0 { 30.0 } else { -30.0 };
             crate::model::Candle {
+                time_ms: 1_767_225_600_000 + i as i64 * 86_400_000,
                 open: format!("{open:.2}"),
                 high: format!("{:.2}", open.max(close) + 40.0),
                 low: format!("{:.2}", open.min(close) - 40.0),
@@ -1659,30 +1669,125 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
     let [px, py, pw, ph] = rt.presented("chart/plot").unwrap().0;
     let mid = py + ph / 2.0;
 
-    // The middle of the plot is the middle candle, and the header reads that candle.
-    rt.pointer_move(px + pw * 0.5, mid);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(30));
+    // The middle of the plot is the middle candle, and the header reads that candle. The
+    // pointer's height is the third row, so the readout names the close.
+    hover_plot(&mut rt, px + pw * 0.5, mid);
+    let chart = rt.state.chart.as_ref().unwrap();
+    assert_eq!(chart.hover, Some(30));
+    assert_eq!(chart.band, Some(2));
+    assert_eq!(chart.plot_w, pw, "the plot reports its own width");
     assert_header_reads(&rt, 30);
-    assert!(
-        rt.find("chart/readout").is_none(),
-        "the plot carries no price card"
+    let close = format_price(&chart.candles[30].close);
+    let date = crate::model::format_date(chart.candles[30].time_ms);
+    assert_eq!(
+        element_text(&rt, "chart/readout/value").as_deref(),
+        Some(close.as_str())
     );
+    assert_eq!(
+        element_text(&rt, "chart/date/value").as_deref(),
+        Some(date.as_str())
+    );
+    // Halfway across the plot leaves room on the right, so the box stays there.
+    let [bx, by, bw, bh] = rt.presented("chart/readout").unwrap().0;
+    assert!(bx > px + pw * 0.5, "the box follows the candle on the right");
+    assert!(bx + bw <= px + pw + 0.5, "and stays inside the plot");
+    assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "and inside the plot");
 
     // The last slot is the newest candle, and the header follows the pointer there.
-    rt.pointer_move(px + pw - 1.0, mid);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
+    hover_plot(&mut rt, px + pw - 1.0, mid);
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
     assert_header_reads(&rt, 59);
+    // No room past the newest candle: the box flips to the plot's left margin.
+    let [bx, by, _, bh] = rt.presented("chart/readout").unwrap().0;
+    assert!((bx - (px + 6.0)).abs() < 0.6, "the box flips left: {bx}");
+    assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "inside the plot");
 
-    // Leaving the plot puts the newest candle back on show.
-    rt.pointer_move(5.0, 5.0);
+    // Leaving the plot puts the newest candle back on show and drops the readout.
+    hover_plot(&mut rt, 5.0, 5.0);
+    assert_eq!(rt.state.chart.as_ref().unwrap().hover, None);
+    assert_eq!(rt.state.chart.as_ref().unwrap().band, None);
+    assert!(rt.presented("chart/readout").is_none());
+    assert_header_reads(&rt, 59);
+    let newest = crate::model::format_date(rt.state.chart.as_ref().unwrap().candles[59].time_ms);
+    assert_eq!(
+        element_text(&rt, "chart/date/value").as_deref(),
+        Some(newest.as_str())
+    );
+}
+
+#[test]
+fn the_plot_rows_read_high_open_close_low_and_the_keyboard_walks_them() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(60),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [px, py, pw, ph] = rt.presented("chart/plot").unwrap().0;
+    let x = px + pw * 0.5;
+    let mut tops = Vec::new();
+    for (band, field) in [(0u8, "high"), (1, "open"), (2, "close"), (3, "low")] {
+        // One move per row, through the middle of that quarter of the plot.
+        let y = py + ph * (band as f32 + 0.5) / 4.0;
+        hover_plot(&mut rt, x, y);
+
+        let chart = rt.state.chart.as_ref().unwrap();
+        assert_eq!(chart.band, Some(band), "row {band} is the {field}");
+        let raw = match band {
+            0 => chart.candles[30].high.clone(),
+            1 => chart.candles[30].open.clone(),
+            2 => chart.candles[30].close.clone(),
+            _ => chart.candles[30].low.clone(),
+        };
+        assert_eq!(
+            element_text(&rt, "chart/readout/value").as_deref(),
+            Some(format_price(&raw).as_str()),
+            "row {band} reads the {field}"
+        );
+        let [_, by, _, bh] = rt.presented("chart/readout").unwrap().0;
+        assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "inside the plot");
+        tops.push(by);
+    }
+    assert!(
+        tops[0] < tops[3],
+        "the high row's box sits above the low row's: {tops:?}"
+    );
+
+    // The keyboard path: a tap focuses the plot, Up and Down walk the same four rows.
+    rt.pointer_down(x, py + ph * 0.5);
+    rt.pointer_up(x, py + ph * 0.5);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert_eq!(rt.state.chart.as_ref().unwrap().hover, None);
-    assert_header_reads(&rt, 59);
+    assert_eq!(rt.presented_focus_key(), Some("chart/plot"));
+    assert_eq!(rt.state.chart.as_ref().unwrap().band, Some(2));
+
+    for (key, band) in [(rune::Key::Up, 1u8), (rune::Key::Down, 2), (rune::Key::Down, 3)] {
+        rt.key(rune::KeyEvent { key: key.clone(), mods: rune::Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.settle_all();
+        assert_eq!(rt.state.chart.as_ref().unwrap().band, Some(band), "{key:?}");
+    }
+}
+
+/// Move the pointer over the plot and let the move, its commit and the readout's redraw land.
+/// A pinned box draws its new rect on the frame after the state change that moved it.
+fn hover_plot(rt: &mut rune::Runtime<crate::app::State>, x: f32, y: f32) {
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
 }
 
 /// One element's shown text, looked up by key.

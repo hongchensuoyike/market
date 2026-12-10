@@ -5,6 +5,9 @@ use crate::i18n;
 use crate::model::{Candle, ExchangeId, FetchError, Interval, SearchHit, Watched};
 
 const NOW: i64 = 1_800_000_000_000;
+/// 2026-01-01T00:00:00Z: the day the offline candle series opens, so a date row is
+/// deterministic and never reads the clock.
+const CHART_START_MS: i64 = 1_767_225_600_000;
 
 pub type Scene = (&'static str, fn(&mut State));
 
@@ -21,6 +24,7 @@ pub const SCENES: &[Scene] = &[
     ("markets-zh", markets_zh),
     ("chart", chart),
     ("chart-hover", chart_hover),
+    ("chart-hover-left", chart_hover_left),
     ("chart-markets", chart_markets),
     ("chart-zh", chart_zh),
     ("chart-loading", chart_loading),
@@ -163,6 +167,7 @@ fn chart_candles(base: f32) -> Vec<Candle> {
             let low = open.min(close) * 0.994;
             let volume = 1_500.0 + (t * 0.37).sin().abs() * 900.0;
             Candle {
+                time_ms: CHART_START_MS + i as i64 * 86_400_000,
                 open: format!("{open:.2}"),
                 high: format!("{high:.2}"),
                 low: format!("{low:.2}"),
@@ -198,6 +203,19 @@ fn chart_hover(s: &mut State) {
     s.seed_chart(btc(), Interval::Day, chart_candles(49_856.41));
     if let Some(chart) = &mut s.chart {
         chart.hover = Some(38);
+        chart.band = Some(1);
+    }
+}
+
+/// The readout near the newest candle: no room on the right, so the box sits on the left.
+fn chart_hover_left(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.seed_chart(btc(), Interval::Day, chart_candles(49_856.41));
+    if let Some(chart) = &mut s.chart {
+        chart.hover = Some(56);
+        chart.band = Some(3);
     }
 }
 

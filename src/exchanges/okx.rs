@@ -139,6 +139,7 @@ fn candles_from(envelope: Envelope<Vec<String>>) -> Result<Vec<Candle>, FetchErr
             return Err(FetchError::Parse);
         }
         out.push(Candle {
+            time_ms: row[0].parse().map_err(|_| FetchError::Parse)?,
             open: row[1].clone(),
             high: row[2].clone(),
             low: row[3].clone(),

@@ -136,6 +136,7 @@ fn candles_from(rows: Vec<Vec<serde_json::Value>>) -> Result<Vec<Candle>, FetchE
         }
         let field = |at: usize| row[at].as_str().map(str::to_owned).ok_or(FetchError::Parse);
         out.push(Candle {
+            time_ms: row[0].as_i64().ok_or(FetchError::Parse)?,
             open: field(1)?,
             high: field(2)?,
             low: field(3)?,

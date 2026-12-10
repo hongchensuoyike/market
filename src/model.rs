@@ -131,6 +131,8 @@ impl Interval {
 /// only the chart's geometry turns one into a coordinate.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candle {
+    /// The candle's open time, as the exchange sent it, in Unix milliseconds.
+    pub time_ms: i64,
     pub open: String,
     pub high: String,
     pub low: String,
@@ -236,6 +238,28 @@ fn group_digits(digits: &str) -> String {
 
 pub fn format_pct(value: f64) -> String {
     format!("{value:+.2}%")
+}
+
+/// A candle's open time as a calendar day in UTC, `YYYY-MM-DD`. A chart only ever asks for
+/// daily, weekly or monthly bars, so the day is the whole date it needs.
+pub fn format_date(ms: i64) -> String {
+    let days = ms.div_euclid(86_400_000);
+    let (year, month, day) = civil_from_days(days);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Days since the Unix epoch to a proleptic Gregorian `(year, month, day)`, in UTC. Howard
+/// Hinnant's `civil_from_days`: integer only, no clock and no table.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
 /// A candle's volume in one compact unit. Volume is not a price, so the quote's "keep every
