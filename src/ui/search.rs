@@ -172,10 +172,12 @@ fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
     let added = s.is_added(hit);
     let press = hit.clone();
     let key = format!("search/hit/{}", hit.key());
+    let watched = hit.watched();
+    let title = watched.title();
     row()
         .key(key.clone())
         .role("listitem")
-        .label(hit.pair().display())
+        .label(title.clone())
         .w_full()
         .h(54.0)
         .px(14.0)
@@ -188,7 +190,7 @@ fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
             s,
             t,
             format!("search/icon/{}", hit.key()),
-            &hit.base,
+            watched.badge(),
         ))
         .child(
             col()
@@ -196,15 +198,16 @@ fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
                 .min_w(0.0)
                 .gap(2.0)
                 .child(
-                    text(format!("{} / {}", hit.base, hit.quote))
+                    text(title)
                         .font(ui::HEADING)
                         .color(if added { t.muted } else { t.text })
                         .truncate(),
                 )
                 .child(
-                    text(hit.exchange.name())
+                    text(watched.subtitle())
                         .font(ui::CAPTION)
-                        .color(t.faint),
+                        .color(t.faint)
+                        .truncate(),
                 ),
         )
         .child(ui::add_button(

@@ -114,6 +114,13 @@ pub struct Prefs {
     pub binance: bool,
     #[serde(default = "yes")]
     pub okx: bool,
+    /// US-listed shares, quoted by Eastmoney. On by default: the app is watched, not just
+    /// configured, and a source that is off shows nothing at all.
+    #[serde(default = "yes")]
+    pub us_stock: bool,
+    /// Shanghai, Shenzhen and Beijing listed shares, quoted by Eastmoney.
+    #[serde(default = "yes")]
+    pub cn_stock: bool,
     #[serde(default)]
     pub watched: Vec<Watched>,
     /// Height of one watchlist row, in points.
@@ -147,6 +154,8 @@ impl Default for Prefs {
             refresh_secs: 10,
             binance: true,
             okx: true,
+            us_stock: true,
+            cn_stock: true,
             watched: Vec::new(),
             row_h: DEFAULT_ROW_H,
             bottom_bar_h: DEFAULT_BOTTOM_BAR_H,
@@ -164,7 +173,7 @@ impl Prefs {
         self.watched.retain(|w| !w.symbol.is_empty() && !w.base.is_empty() && !w.quote.is_empty());
         let mut seen = std::collections::HashSet::new();
         self.watched.retain(|w| seen.insert(w.key()));
-        if !self.binance && !self.okx {
+        if self.enabled().is_empty() {
             self.binance = true;
         }
         self.row_h = self.row_h.clamp(ROW_H_MIN, ROW_H_MAX);
@@ -175,15 +184,31 @@ impl Prefs {
         self.phone_top_pad = self.phone_top_pad.clamp(PHONE_TOP_PAD_MIN, PHONE_TOP_PAD_MAX);
     }
 
+    /// The sources a screen is allowed to ask. A row of a source that is off is dimmed and
+    /// never refreshed; at least one source is always on.
     pub fn enabled(&self) -> Vec<ExchangeId> {
-        let mut out = Vec::new();
-        if self.binance {
-            out.push(ExchangeId::Binance);
+        ExchangeId::ALL
+            .into_iter()
+            .filter(|exchange| self.is_enabled(*exchange))
+            .collect()
+    }
+
+    pub fn is_enabled(&self, exchange: ExchangeId) -> bool {
+        match exchange {
+            ExchangeId::Binance => self.binance,
+            ExchangeId::Okx => self.okx,
+            ExchangeId::UsStock => self.us_stock,
+            ExchangeId::CnStock => self.cn_stock,
         }
-        if self.okx {
-            out.push(ExchangeId::Okx);
+    }
+
+    pub fn set_enabled(&mut self, exchange: ExchangeId, on: bool) {
+        match exchange {
+            ExchangeId::Binance => self.binance = on,
+            ExchangeId::Okx => self.okx = on,
+            ExchangeId::UsStock => self.us_stock = on,
+            ExchangeId::CnStock => self.cn_stock = on,
         }
-        out
     }
 
     pub fn refresh_index(&self) -> usize {

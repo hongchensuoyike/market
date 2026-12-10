@@ -864,20 +864,14 @@ impl State {
         self.persist();
     }
 
-    pub fn toggle_binance(&mut self) {
-        if self.prefs.binance && !self.prefs.okx {
+    /// Switch a source on or off. The last one on cannot be switched off: a page with no
+    /// source at all could not quote a single row.
+    pub fn toggle_exchange(&mut self, exchange: ExchangeId) {
+        let on = self.prefs.is_enabled(exchange);
+        if on && self.prefs.enabled().len() == 1 {
             return;
         }
-        self.prefs.binance = !self.prefs.binance;
-        self.next_refresh = 0.0;
-        self.persist();
-    }
-
-    pub fn toggle_okx(&mut self) {
-        if self.prefs.okx && !self.prefs.binance {
-            return;
-        }
-        self.prefs.okx = !self.prefs.okx;
+        self.prefs.set_enabled(exchange, !on);
         self.next_refresh = 0.0;
         self.persist();
     }
@@ -887,11 +881,13 @@ impl State {
     }
 
     pub fn feed_error(&self) -> Option<String> {
-        feed_error(&self.feed)
+        feed_error(&self.feed, self.prefs.enabled().len())
     }
 
+    /// The markets tab is Binance-only by definition, so one source failing is every source
+    /// failing there.
     pub fn markets_feed_error(&self) -> Option<String> {
-        feed_error(&self.markets.feed)
+        feed_error(&self.markets.feed, 1)
     }
 
     pub fn up_color(&self) -> bool {
@@ -984,13 +980,13 @@ impl State {
     }
 }
 
-/// The one-line footer error: both exchanges down makes it a network error; one makes it that
-/// exchange's error.
-fn feed_error(feed: &FeedState) -> Option<String> {
+/// The one-line footer error: every source that was asked failing makes it a network error;
+/// one of them makes it that source's error.
+fn feed_error(feed: &FeedState, asked: usize) -> Option<String> {
     let FeedState::Partial(errors) = feed else {
         return None;
     };
-    if errors.len() >= ExchangeId::ALL.len() {
+    if errors.len() >= asked.max(1) {
         return Some(crate::t!("feed.network_error").to_string());
     }
     errors.first().map(|(exchange, error)| {

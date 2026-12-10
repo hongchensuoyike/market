@@ -75,6 +75,7 @@ impl Binance {
                     symbol: instrument.symbol.clone(),
                     base: instrument.base.clone(),
                     quote: instrument.quote.clone(),
+                    name: String::new(),
                 },
             ));
         }

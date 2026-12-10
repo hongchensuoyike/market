@@ -81,18 +81,16 @@ fn list(s: &State, t: &AppTheme) -> El {
 
 fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
     let key = watched.key();
-    let enabled = match watched.exchange {
-        crate::model::ExchangeId::Binance => s.prefs.binance,
-        crate::model::ExchangeId::Okx => s.prefs.okx,
-    };
+    let enabled = s.prefs.is_enabled(watched.exchange);
     let reordering = s.reorder.is_some();
     let dragging = s.is_reordering(&key);
     let press = watched.clone();
     let keys_key = key.clone();
+    let title = watched.title();
     let mut content = row()
         .key(format!("row/{key}"))
         .role("button")
-        .label(crate::tf!("chart.view", &[("pair", &watched.pair().display())]))
+        .label(crate::tf!("chart.view", &[("pair", &title)]))
         .focusable(true)
         .w_full()
         .h(s.row_h())
@@ -120,7 +118,7 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
             s,
             t,
             format!("watchlist/icon/{key}"),
-            &watched.base,
+            watched.badge(),
         ))
         .child(
             col()
@@ -128,13 +126,15 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
                 .min_w(0.0)
                 .gap(2.0)
                 .child(
-                    text(watched.pair().display())
+                    text(title.clone())
+                        .key(format!("row/{key}/title"))
                         .font(ui::HEADING)
                         .color(t.text)
                         .truncate(),
                 )
                 .child(
-                    text(watched.exchange.name())
+                    text(watched.subtitle())
+                        .key(format!("row/{key}/subtitle"))
                         .font(ui::CAPTION)
                         .color(t.faint)
                         .truncate(),
@@ -235,7 +235,7 @@ fn swipe_widget(s: &State, t: &AppTheme, watched: &Watched, content: El, draggin
         .w_full()
         .min_w(0.0)
         .role("listitem")
-        .label(watched.pair().display())
+        .label(watched.title())
         .a11y_action("delete", crate::t!("common.delete"), {
             let action_key = key.clone();
             move |s: &mut State, _| s.remove(&action_key)

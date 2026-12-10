@@ -11,7 +11,7 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("nav.watchlist", ["Watchlist", "自选"]),
     ("nav.markets", ["Markets", "行情"]),
     ("nav.settings", ["Settings", "设置"]),
-    ("watchlist.empty", ["No coins yet", "还没有自选"]),
+    ("watchlist.empty", ["Nothing watched yet", "还没有自选"]),
     ("watchlist.move_up", ["Move up", "上移"]),
     ("watchlist.move_down", ["Move down", "下移"]),
     ("feed.loading", ["Loading", "加载中"]),
@@ -36,7 +36,7 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("chart.loading", ["Loading candles", "K 线加载中"]),
     ("chart.failed", ["Candles unavailable", "K 线加载失败"]),
     ("search.title", ["Search", "搜索"]),
-    ("search.placeholder", ["BTC or BTC/USDT", "BTC 或 BTC/USDT"]),
+    ("search.placeholder", ["BTC, AAPL or 600000", "BTC、AAPL 或 600000"]),
     ("search.cancel", ["Cancel", "取消"]),
     ("search.empty", ["No results", "没有找到"]),
     ("search.failed", ["Search failed", "搜索失败"]),
@@ -65,7 +65,7 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("settings.exchanges", ["Exchanges", "交易所"]),
     ("settings.about", ["About", "关于"]),
     ("settings.version", ["Version {{version}}", "版本 {{version}}"]),
-    ("settings.source", ["Prices from Binance / OKX · ranking from CoinGecko", "价格来自 Binance / OKX · 排名来自 CoinGecko"]),
+    ("settings.source", ["Prices from Binance, OKX and Eastmoney · ranking from CoinGecko", "价格来自 Binance、OKX、东方财富 · 排名来自 CoinGecko"]),
     ("settings.clear", ["Clear watchlist", "清空自选"]),
     ("settings.clear_title", ["Clear the watchlist?", "清空自选？"]),
     ("common.delete", ["Delete", "删除"]),
@@ -82,6 +82,8 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("error.parse", ["Bad response", "返回数据异常"]),
     ("exchange.binance", ["Binance", "币安"]),
     ("exchange.okx", ["OKX", "OKX"]),
+    ("exchange.us_stock", ["US stocks", "美股"]),
+    ("exchange.cn_stock", ["A-shares", "A股"]),
 ];
 
 const fn eq(a: &str, b: &str) -> bool {

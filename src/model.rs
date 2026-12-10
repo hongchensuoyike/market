@@ -10,15 +10,26 @@ use serde::{Deserialize, Serialize};
 pub enum ExchangeId {
     Binance,
     Okx,
+    /// US-listed shares and ETFs, quoted by Eastmoney.
+    UsStock,
+    /// Shanghai, Shenzhen and Beijing listed shares, quoted by Eastmoney.
+    CnStock,
 }
 
 impl ExchangeId {
-    pub const ALL: [ExchangeId; 2] = [ExchangeId::Binance, ExchangeId::Okx];
+    pub const ALL: [ExchangeId; 4] = [
+        ExchangeId::Binance,
+        ExchangeId::Okx,
+        ExchangeId::UsStock,
+        ExchangeId::CnStock,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             ExchangeId::Binance => "binance",
             ExchangeId::Okx => "okx",
+            ExchangeId::UsStock => "us_stock",
+            ExchangeId::CnStock => "cn_stock",
         }
     }
 
@@ -26,9 +37,24 @@ impl ExchangeId {
         match self {
             ExchangeId::Binance => crate::t!("exchange.binance"),
             ExchangeId::Okx => crate::t!("exchange.okx"),
+            ExchangeId::UsStock => crate::t!("exchange.us_stock"),
+            ExchangeId::CnStock => crate::t!("exchange.cn_stock"),
         }
     }
 
+    /// A listed share is not a pair: it has one ticker and the currency it trades in.
+    pub fn is_stock(self) -> bool {
+        matches!(self, ExchangeId::UsStock | ExchangeId::CnStock)
+    }
+
+    /// The currency a share trades in, which fills the row's quote half. Only meaningful for
+    /// the stock sources; a pair carries its own quote asset.
+    pub fn stock_currency(self) -> &'static str {
+        match self {
+            ExchangeId::CnStock => "CNY",
+            _ => "USD",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -56,6 +82,10 @@ pub struct Watched {
     pub symbol: String,
     pub base: String,
     pub quote: String,
+    /// The instrument's own name from its source (`浦发银行`, `苹果`). Empty for a pair: its
+    /// two tickers already say what it is.
+    #[serde(default)]
+    pub name: String,
 }
 
 impl Watched {
@@ -65,11 +95,54 @@ impl Watched {
             symbol: symbol.into(),
             base: base.into().to_ascii_uppercase(),
             quote: quote.into().to_ascii_uppercase(),
+            name: String::new(),
+        }
+    }
+
+    /// A listed share: `symbol` is the source's own instrument id (`105.AAPL`, `1.600000`),
+    /// `code` the ticker it is listed under, and the quote half is the currency it trades in.
+    pub fn stock(
+        exchange: ExchangeId,
+        symbol: impl Into<String>,
+        code: impl Into<String>,
+        name: impl Into<String>,
+    ) -> Self {
+        Self {
+            exchange,
+            symbol: symbol.into(),
+            base: code.into().to_ascii_uppercase(),
+            quote: exchange.stock_currency().to_string(),
+            name: name.into(),
         }
     }
 
     pub fn pair(&self) -> Pair {
         Pair::new(self.base.clone(), self.quote.clone())
+    }
+
+    /// The row's own line: a pair's two tickers, or a share's ticker.
+    pub fn title(&self) -> String {
+        if self.exchange.is_stock() {
+            self.base.clone()
+        } else {
+            self.pair().display()
+        }
+    }
+
+    /// The line under the title: the instrument's name when its source gave one, otherwise
+    /// the source itself.
+    pub fn subtitle(&self) -> String {
+        if self.name.is_empty() {
+            self.exchange.name().to_string()
+        } else {
+            self.name.clone()
+        }
+    }
+
+    /// What the avatar falls back to. A share has no bundled logo, and a Chinese listing's
+    /// ticker is a number, so the name's first character reads better than `6`.
+    pub fn badge(&self) -> &str {
+        if self.name.is_empty() { &self.base } else { &self.name }
     }
 
     pub fn key(&self) -> String {
@@ -139,6 +212,16 @@ impl Interval {
             Interval::Year => "1Mutc",
         }
     }
+
+    /// Eastmoney's K-line period. A share has no yearly bar either, so a year is folded from
+    /// the monthly one the same way the pairs are.
+    pub fn eastmoney(self) -> &'static str {
+        match self {
+            Interval::Day => "101",
+            Interval::Week => "102",
+            Interval::Month | Interval::Year => "103",
+        }
+    }
 }
 
 /// One candle, oldest first in a series. Every value is the exchange's raw decimal string;
@@ -172,6 +255,7 @@ pub struct SearchHit {
     pub symbol: String,
     pub base: String,
     pub quote: String,
+    pub name: String,
 }
 
 impl SearchHit {
@@ -179,12 +263,15 @@ impl SearchHit {
         row_key(self.exchange, &self.symbol)
     }
 
-    pub fn pair(&self) -> Pair {
-        Pair::new(self.base.clone(), self.quote.clone())
-    }
-
     pub fn watched(&self) -> Watched {
-        Watched::new(self.exchange, self.symbol.clone(), self.base.clone(), self.quote.clone())
+        let mut row = Watched::new(
+            self.exchange,
+            self.symbol.clone(),
+            self.base.clone(),
+            self.quote.clone(),
+        );
+        row.name = self.name.clone();
+        row
     }
 }
 
@@ -284,6 +371,60 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 pub fn format_year(ms: i64) -> String {
     let (year, _, _) = civil_from_days(ms.div_euclid(86_400_000));
     format!("{year:04}")
+}
+
+/// `YYYY-MM-DD` from a data source, at UTC midnight, as Unix milliseconds. A chart only
+/// needs the calendar day, and a source's date label is already the day its own market
+/// traded it, so the label round-trips through `format_date` unchanged.
+pub fn parse_date_ms(date: &str) -> Option<i64> {
+    let mut parts = date.trim().split('-');
+    let year: i64 = parts.next()?.parse().ok()?;
+    let month: u32 = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    Some(days_from_civil(year, month, day) * 86_400_000)
+}
+
+/// Multiply a plain decimal string by ten to the power of `places`, exactly: the digits move,
+/// no float is involved and no digit is invented. A negative `places` divides. Used where a
+/// source counts a lot (100 shares) while the app counts a share, and to turn a source's
+/// scaled integer into the decimal string every price is.
+pub fn shift_decimal(raw: &str, places: i32) -> String {
+    let raw = raw.trim();
+    let (sign, digits) = match raw.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", raw),
+    };
+    let (integer, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let mut all = String::with_capacity(integer.len() + fraction.len());
+    all.push_str(integer);
+    all.push_str(fraction);
+    if all.is_empty() {
+        return "0".to_string();
+    }
+    let point = integer.len() as i64 + places as i64;
+    let mut out = String::with_capacity(all.len() + 2);
+    out.push_str(sign);
+    if point <= 0 {
+        out.push_str("0.");
+        for _ in 0..-point {
+            out.push('0');
+        }
+        out.push_str(&all);
+    } else if point as usize >= all.len() {
+        out.push_str(&all);
+        for _ in all.len()..point as usize {
+            out.push('0');
+        }
+    } else {
+        let point = point as usize;
+        out.push_str(&all[..point]);
+        out.push('.');
+        out.push_str(&all[point..]);
+    }
+    out
 }
 
 /// Fold an oldest-first monthly series into one candle per UTC calendar year. Open and close

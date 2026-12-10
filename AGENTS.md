@@ -1,10 +1,11 @@
 # Market — agent rules
 
-A personal, read-only crypto market viewer built with Rune (Rust GPU UI). It is a 390 × 844
+A personal, read-only market viewer built with Rune (Rust GPU UI). It is a 390 × 844
 phone-shaped column on desktop, a full screen on a phone, and a fixed-width column on a tablet.
-Three tabs: Watchlist, Markets and Settings. Prices come from the public Binance/OKX spot
-endpoints; the only other source is CoinGecko's public market-cap page, used for the markets
-tab's order and nothing else. No accounts, API keys, trading or secrets.
+Three tabs: Watchlist, Markets and Settings. Crypto pairs come from the public Binance/OKX spot
+endpoints; US-listed shares and Chinese A-shares come from Eastmoney's public quote endpoints;
+CoinGecko's public market-cap page supplies the markets tab's order and nothing else. No
+accounts, API keys, trading or secrets.
 
 The framework is the sibling checkout `../rune` (upstream `dev`). Treat its source and examples
 as the documentation for this app; do not edit the Rune checkout for app work. `README.md` says
@@ -57,7 +58,7 @@ src/view.rs      root column, desktop titlebar, search/chart/clear layers, swipe
 src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs/footer), watchlist, markets,
                  chart (K-line modal), search, settings
 src/model.rs     Pair/Watched/Quote, price and percent formatting, query normalization
-src/exchanges/   Registry + Binance/OKX adapters, process-wide instrument caches
+src/exchanges/   Registry + Binance/OKX/Eastmoney adapters, process-wide instrument caches
 src/prefs.rs     prefs.json and quotes.json
 src/store.rs     data dir and atomic write
 src/i18n.rs      two-column catalog; t!/tf! check keys in const
@@ -117,11 +118,20 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   monthly bars (`1M` / `1Mutc`) and folded by `year_candles` into one candle per calendar
   year. Every price comes from the exchange's raw decimal string like every other price.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through
-  `f64`; only the 24h change may be `f64`.
-- A row's coin logo is bundled art keyed by the exchange's base ticker (`assets/coin-icons`,
-  `build.rs`, `src/coins.rs`): no image URL, no asset path read at run time, no network. A
-  ticker without art is a monogram, never a blank slot; keep the slot's size the same either
-  way. Scenes wait for their icons (`CoinIcons::settle`) so a snapshot is deterministic.
+  `f64`; only the 24h change may be `f64`. A source that sends a scaled integer carries its
+  own decimal places (`f59` for a share), and `shift_decimal` restores the string exactly.
+- A row is either a pair or a listed share. A share's symbol is the source's own instrument id
+  (`105.AAPL`, `1.600000`), its quote half is the currency it trades in, and its row reads the
+  code (`AAPL`, `600000`) above the venue's name for it (`苹果`, `浦发银行`) — no invented
+  ticker, no reconstructed id, no English name the source does not have. Its K-lines are
+  unadjusted (`fqt=0`): forward adjustment walks long dividend histories below zero. A-share
+  volume arrives in lots, so the adapter shifts it to shares before it becomes a candle; US
+  volume is already shares. The markets tab and its CoinGecko ranking stay Binance-only.
+- A row's logo is bundled art keyed by the row's badge (`Watched::badge`: the base ticker for
+  a pair, the source's name for a share) through `assets/coin-icons`, `build.rs` and
+  `src/coins.rs`: no image URL, no asset path read at run time, no network. A badge without art
+  is a monogram, never a blank slot; keep the slot's size the same either way. Scenes wait for
+  their icons (`CoinIcons::settle`) so a snapshot is deterministic.
 - One row is one `(exchange, native symbol)` pair. Do not deduplicate the same pair across
   exchanges.
 - Search hits are grouped by exchange and ranked exact > prefix > contains, with stablecoins

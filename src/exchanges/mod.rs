@@ -5,6 +5,7 @@
 
 pub(crate) mod binance;
 pub(crate) mod coingecko;
+pub(crate) mod eastmoney;
 pub(crate) mod okx;
 
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use crate::model::{
 
 pub use binance::Binance;
 pub use coingecko::CoinGecko;
+pub use eastmoney::Eastmoney;
 pub use okx::Okx;
 
 #[derive(Clone, Debug, Default)]
@@ -35,6 +37,9 @@ pub struct FeedOutcome {
 pub struct Registry {
     binance: Binance,
     okx: Okx,
+    /// One adapter for both stock sources: a US listing and a Chinese one are the same
+    /// portal, the same request shape and the same id space (105.AAPL, 1.600000).
+    eastmoney: Eastmoney,
     coingecko: CoinGecko,
 }
 
@@ -54,6 +59,7 @@ impl Registry {
         Self {
             binance: Binance::new(agent.clone()),
             okx: Okx::new(agent.clone()),
+            eastmoney: Eastmoney::new(agent.clone()),
             coingecko: CoinGecko::new(agent),
         }
     }
@@ -82,6 +88,9 @@ impl Registry {
             let result = match exchange {
                 ExchangeId::Binance => self.binance.search(query, 15),
                 ExchangeId::Okx => self.okx.search(query, 15),
+                ExchangeId::UsStock | ExchangeId::CnStock => {
+                    self.eastmoney.search(query, *exchange, 15)
+                }
             };
             match result {
                 Ok(hits) => out.hits.extend(hits),
@@ -113,6 +122,9 @@ impl Registry {
         let candles = match exchange {
             ExchangeId::Binance => self.binance.candles(symbol, interval, limit),
             ExchangeId::Okx => self.okx.candles(symbol, interval, limit),
+            ExchangeId::UsStock | ExchangeId::CnStock => {
+                self.eastmoney.candles(exchange, symbol, interval, limit)
+            }
         }?;
         Ok(if interval == Interval::Year {
             year_candles(candles)
@@ -131,6 +143,7 @@ impl Registry {
             let result = match exchange {
                 ExchangeId::Binance => self.binance.quotes(&rows),
                 ExchangeId::Okx => self.okx.quotes(&rows),
+                ExchangeId::UsStock | ExchangeId::CnStock => self.eastmoney.quotes(&rows),
             };
             match result {
                 Ok(quotes) => out.quotes.extend(quotes),

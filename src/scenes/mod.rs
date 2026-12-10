@@ -18,6 +18,7 @@ pub const SCENES: &[Scene] = &[
     ("watchlist-swipe", watchlist_swipe),
     ("watchlist-reorder", watchlist_reorder),
     ("watchlist-zh", watchlist_zh),
+    ("watchlist-stocks", watchlist_stocks),
     ("markets", markets),
     ("markets-loading", markets_loading),
     ("markets-error", markets_error),
@@ -27,10 +28,12 @@ pub const SCENES: &[Scene] = &[
     ("chart-year", chart_year),
     ("chart-markets", chart_markets),
     ("chart-zh", chart_zh),
+    ("chart-stocks", chart_stocks),
     ("chart-loading", chart_loading),
     ("chart-failed", chart_failed),
     ("search", search),
     ("search-empty", search_empty),
+    ("search-stocks", search_stocks),
     ("search-loading", search_loading),
     ("settings", settings),
     ("settings-phone", settings_phone),
@@ -68,6 +71,42 @@ fn watchlist_zh(s: &mut State) {
     i18n::set_locale(1);
     s.scene_state();
     fill(s);
+}
+
+/// The two share sources, in one list with the pairs: a US ticker, a Chinese code, and the
+/// same rows' own names under them.
+fn fill_stocks(s: &mut State) {
+    s.seed_quote(
+        Watched::stock(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        "352.270",
+        0.84,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::stock(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
+        "10.27",
+        -0.48,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::stock(ExchangeId::UsStock, "105.NVDA", "NVDA", "英伟达"),
+        "132.820",
+        2.31,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::stock(ExchangeId::CnStock, "0.300750", "300750", "宁德时代"),
+        "202.12",
+        1.17,
+        NOW,
+    );
+}
+
+fn watchlist_stocks(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    fill_stocks(s);
 }
 
 fn fill(s: &mut State) {
@@ -234,6 +273,18 @@ fn chart_zh(s: &mut State) {
     s.seed_chart(btc(), Interval::Week, chart_candles(49_856.41));
 }
 
+fn chart_stocks(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    fill_stocks(s);
+    s.seed_chart(
+        Watched::stock(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        Interval::Day,
+        chart_candles(352.27),
+    );
+}
+
 fn chart_hover(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
@@ -292,9 +343,9 @@ fn search(s: &mut State) {
     s.search_phase = SearchPhase::Ready;
     s.add(Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"));
     s.hits = vec![
-        SearchHit { exchange: ExchangeId::Binance, symbol: "BTCUSDT".into(), base: "BTC".into(), quote: "USDT".into() },
-        SearchHit { exchange: ExchangeId::Binance, symbol: "BTCUSDC".into(), base: "BTC".into(), quote: "USDC".into() },
-        SearchHit { exchange: ExchangeId::Okx, symbol: "BTC-USDT".into(), base: "BTC".into(), quote: "USDT".into() },
+        SearchHit { exchange: ExchangeId::Binance, symbol: "BTCUSDT".into(), base: "BTC".into(), quote: "USDT".into(), name: String::new() },
+        SearchHit { exchange: ExchangeId::Binance, symbol: "BTCUSDC".into(), base: "BTC".into(), quote: "USDC".into(), name: String::new() },
+        SearchHit { exchange: ExchangeId::Okx, symbol: "BTC-USDT".into(), base: "BTC".into(), quote: "USDT".into(), name: String::new() },
     ];
 }
 
@@ -305,6 +356,38 @@ fn search_empty(s: &mut State) {
     s.open_search();
     s.set_scene_query("ZZZZ");
     s.search_phase = SearchPhase::Ready;
+}
+
+/// One query across all four sources, so the grouping and each group's own row shape show.
+fn search_stocks(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    s.open_search();
+    s.set_scene_query("b");
+    s.search_phase = SearchPhase::Ready;
+    s.hits = vec![
+        SearchHit {
+            exchange: ExchangeId::Binance,
+            symbol: "BTCUSDT".into(),
+            base: "BTC".into(),
+            quote: "USDT".into(),
+            name: String::new(),
+        },
+        SearchHit {
+            exchange: ExchangeId::UsStock,
+            symbol: "106.BABA".into(),
+            base: "BABA".into(),
+            quote: "USD".into(),
+            name: "阿里巴巴".into(),
+        },
+        SearchHit {
+            exchange: ExchangeId::CnStock,
+            symbol: "1.600004".into(),
+            base: "600004".into(),
+            quote: "CNY".into(),
+            name: "白云机场".into(),
+        },
+    ];
 }
 
 fn search_loading(s: &mut State) {

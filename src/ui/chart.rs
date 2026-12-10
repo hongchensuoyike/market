@@ -70,20 +70,20 @@ fn head(s: &State, t: &AppTheme, chart: &ChartState) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(ui::coin_avatar(s, t, "chart/icon", &chart.row.base))
+        .child(ui::coin_avatar(s, t, "chart/icon", chart.row.badge()))
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
                 .child(
-                    text(chart.row.pair().display())
+                    text(chart.row.title())
                         .font(ui::HEADING)
                         .color(t.text)
                         .truncate(),
                 )
                 .child(
-                    text(chart.row.exchange.name())
+                    text(chart.row.subtitle())
                         .font(ui::CAPTION)
                         .color(t.faint)
                         .truncate(),
@@ -371,7 +371,7 @@ fn plots(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         .role("img")
         .label(crate::tf!(
             "chart.candles",
-            &[("pair", &chart.row.pair().display())]
+            &[("pair", &chart.row.title())]
         ))
         .focusable(true)
         .w_full()

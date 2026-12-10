@@ -5,6 +5,7 @@ use rune::{Align, El, col, row, text};
 use rune_kit::{Kit, SegmentedControl, Slider, Switch};
 
 use crate::app::State;
+use crate::model::ExchangeId;
 use crate::theme::AppTheme;
 use crate::ui;
 
@@ -78,28 +79,29 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
         .build(&k),
     );
 
+    // Every source in one list: the pairs' two venues, then the two share markets. The last
+    // one on is locked, so a page can always quote something.
+    let enabled = s.prefs.enabled().len();
+    let mut sources: Vec<El> = Vec::new();
+    for exchange in ExchangeId::ALL {
+        let checked = s.prefs.is_enabled(exchange);
+        if !sources.is_empty() {
+            sources.push(ui::divider(t));
+        }
+        sources.push(exchange_row(
+            t,
+            &k,
+            exchange_key(exchange),
+            exchange.name(),
+            checked,
+            checked && enabled == 1,
+            move |s: &mut State| s.toggle_exchange(exchange),
+        ));
+    }
     let exchanges = ui::card(t)
         .key("settings/exchanges")
         .gap(14.0)
-        .child(exchange_row(
-            t,
-            &k,
-            "settings/binance",
-            crate::t!("exchange.binance"),
-            s.prefs.binance,
-            s.prefs.binance && !s.prefs.okx,
-            |s: &mut State| s.toggle_binance(),
-        ))
-        .child(ui::divider(t))
-        .child(exchange_row(
-            t,
-            &k,
-            "settings/okx",
-            crate::t!("exchange.okx"),
-            s.prefs.okx,
-            s.prefs.okx && !s.prefs.binance,
-            |s: &mut State| s.toggle_okx(),
-        ));
+        .children(sources);
 
     let about = ui::card(t)
         .key("settings/about")
@@ -335,6 +337,16 @@ where
         .motion(motion::SNAPPY)
         .on_press(on)
         .child(text(glyph.to_string()).font(ui::CAPTION).color(t.text))
+}
+
+/// The switch's own key, one per source and stable across builds.
+fn exchange_key(exchange: ExchangeId) -> &'static str {
+    match exchange {
+        ExchangeId::Binance => "settings/binance",
+        ExchangeId::Okx => "settings/okx",
+        ExchangeId::UsStock => "settings/us-stock",
+        ExchangeId::CnStock => "settings/cn-stock",
+    }
 }
 
 fn exchange_row<F>(

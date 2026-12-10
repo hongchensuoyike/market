@@ -209,10 +209,11 @@ where
         .child(icon)
 }
 
-/// A round coin logo from the bundled icon set. Until the image worker finishes, or for a
-/// ticker this build has no art for, it is the ticker's initial in the same circle, so the row
-/// keeps its size and alignment either way.
-pub fn coin_avatar(s: &crate::app::State, t: &AppTheme, key: impl Into<String>, base: &str) -> El {
+/// A round logo from the bundled icon set, looked up by the row's badge: a ticker for a pair,
+/// its name for a share. Until the image worker finishes, or for an instrument this build has
+/// no art for, it is the badge's first character in the same circle, so the row keeps its size
+/// and alignment either way.
+pub fn coin_avatar(s: &crate::app::State, t: &AppTheme, key: impl Into<String>, badge: &str) -> El {
     let size = crate::coins::ICON_SIZE;
     let avatar = el()
         .key(key)
@@ -221,14 +222,14 @@ pub fn coin_avatar(s: &crate::app::State, t: &AppTheme, key: impl Into<String>, 
         .clip_rounded(size / 2.0)
         .a11y_hidden()
         .role("presentation");
-    match s.coin_icons.ready(base) {
+    match s.coin_icons.ready(badge) {
         Some(image) => avatar.pixels(image.pixels()),
         None => avatar
             .fill(t.surface_2)
             .border(1.0, t.line)
             .center()
             .child(
-                text(crate::coins::monogram(base))
+                text(crate::coins::monogram(badge))
                     .font(TextStyle::new(14.0, 600.0))
                     .color(t.faint),
             ),
