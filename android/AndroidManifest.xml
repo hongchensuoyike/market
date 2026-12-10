@@ -14,14 +14,14 @@
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:theme="@style/Theme.Market"
         android:hasCode="true">
         <!-- Foldable posture through Rune's AndroidX-free reflection helper; absent devices ignore it. -->
         <uses-library
             android:name="androidx.window.extensions"
             android:required="false" />
         <activity
-            android:name="dev.rune.RuneActivity"
+            android:name="dev.market.MarketActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustNothing"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation|density">

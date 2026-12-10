@@ -195,6 +195,12 @@ function Get-AppId {
     Die "could not read the app id from $manifestPath"
 }
 
+function Get-LaunchActivity {
+    $text = Get-Content -LiteralPath $manifestPath -Raw
+    if ($text -match '<activity\s+android:name="([^"]+)"') { return $Matches[1] }
+    Die "could not read the launcher activity from $manifestPath"
+}
+
 function Get-ApkPath([string]$Abi) {
     Join-Path $targetDir "android\market\$Abi\market-$Abi.apk"
 }
@@ -214,8 +220,12 @@ function Build-Apk {
     $runeCrate = ($metadata | ConvertFrom-Json).packages | Where-Object { $_.name -eq 'rune' } | Select-Object -First 1
     if (-not $runeCrate) { Die 'the rune package is missing from cargo metadata' }
     $runeKotlin = Join-Path (Split-Path -Parent ([string]$runeCrate.manifest_path)) 'android\src\main\java\dev\rune'
-    $ktFiles = @(Get-ChildItem (Join-Path $runeKotlin '*.kt') -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-    if ($ktFiles.Count -eq 0) { Die "Rune's Android Kotlin host not found under $runeKotlin (is ../rune checked out?)" }
+    $hostFiles = @(Get-ChildItem (Join-Path $runeKotlin '*.kt') -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    if ($hostFiles.Count -eq 0) { Die "Rune's Android Kotlin host not found under $runeKotlin (is ../rune checked out?)" }
+    # This app's own activity (system bar icons) compiles against Rune's host in the same pass.
+    $appFiles = @(Get-ChildItem (Join-Path $repoRoot 'android\src') -Recurse -Filter '*.kt' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    if ($appFiles.Count -eq 0) { Die "no Kotlin activity found under $repoRoot\android\src" }
+    $ktFiles = $hostFiles + $appFiles
 
     $out = Join-Path $targetDir "android\market\$abi"
     if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
@@ -290,9 +300,12 @@ function Build-Apk {
 }
 
 function Get-OnlineDevices {
+    # adb writes CRLF; trim each line before matching so a trailing \r never hides a device.
     $devices = @()
-    foreach ($line in @(& $adb devices 2>$null)) {
-        if ([string]$line -match '^(\S+)\s+device$') { $devices += $Matches[1] }
+    $raw = (& $adb devices 2>$null) -join "`n"
+    foreach ($line in ($raw -split "`r?`n")) {
+        $line = $line.Trim()
+        if ($line -match '^(\S+)\s+device$') { $devices += $Matches[1] }
     }
     return $devices
 }
@@ -415,12 +428,13 @@ if (-not $serial) {
 }
 
 $appId = Get-AppId
+$activity = Get-LaunchActivity
 Step "installing $apk"
 & $adb -s $serial install -r $apk
 if ($LASTEXITCODE -ne 0) { Die "adb install failed (exit $LASTEXITCODE)" }
 
-Step "launching $appId"
-& $adb -s $serial shell am start -n "$appId/dev.rune.RuneActivity"
+Step "launching $appId/$activity"
+& $adb -s $serial shell am start -n "$appId/$activity"
 if ($LASTEXITCODE -ne 0) { Die "am start failed (exit $LASTEXITCODE)" }
 
 Say "market is running on $serial"

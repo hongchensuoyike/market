@@ -85,8 +85,9 @@ src/store.rs        数据目录、原子写
 src/i18n.rs         中英双列静态表；t!/tf! 在 const 中检查 key
 src/scenes/         无网络截图场景
 assets/coin-icons/  内置币种图标（<ticker>.svg|png）与来源说明
-assets/app-icon/    应用图标母版（app-icon.svg）、各尺寸 PNG 与 Windows .ico
-scripts/            启动、刷新 Rune、抓取图标等平台脚本
+assets/app-icon/    应用图标母版（app-icon.svg）、各尺寸 PNG、Windows .ico 与 Android 图标
+android/            AndroidManifest 与启动图标（Kotlin 宿主来自 ../rune）
+scripts/            启动、刷新 Rune、抓取图标、Android 构建等平台脚本
 ```
 
 ## 已知取舍
@@ -97,4 +98,6 @@ scripts/            启动、刷新 Rune、抓取图标等平台脚本
 - OKX 没有批量单币 ticker 的轻量接口；v1 对每个自选并发请求，超过二十个币时再考虑 WebSocket。
 - 行情页的“市值前 100”实际是“币安有 USDT 现货的市值前 100”：全球市值前 100 里约四成币安不上（稳定币、LEO/WBT/OKB 等），跳过后由后面的币补满 100 个。币种按 ticker 精确匹配，改名币（例如 CoinGecko 的 `gram` 与币安的 `TON`）会被跳过。
 - 市值排名 6 小时更新一次，新上市或名次刚变化的币最多延迟 6 小时才反映。
-- 第一版在 Windows 上验证；代码按 Rune 的五端写，Android/iOS 还需要各自跑通构建。
+- 第一版在 Windows 上验证；Android 有 `scripts\android-emulator.cmd`（构建 + 模拟器启动），iOS 还没有构建入口。
+- Android 的状态栏/导航栏图标跟随系统深浅色（Activity 主题 + `MarketActivity` 在 `uiMode` 变化时重设）；
+  App 里手动强制浅色/深色只重绘内容区，不会改系统栏图标。
