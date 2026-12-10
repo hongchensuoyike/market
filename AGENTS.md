@@ -85,7 +85,8 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 - The watchlist has no page header: the list starts at the top of the phone. A press on
   its bottom-bar slot is the page's own gesture once the tab is already on screen: the list
   returns to its first row and the feed refreshes now, like the markets slot's back-to-top.
-  From another tab the same press only switches.
+  The settings tab takes the same repeat press: the page returns to its first card, and
+  nothing refreshes because it has no feed. From another tab the same press only switches.
 - A phone draws edge to edge under the status bar. `prefs.phone_top_pad` is an absolute inset
   from the window top (20-200 pt, default 50), carried inside each page's scroll as its first
   padding with a scroll edge fade, so rows slide under the clock; never add the platform

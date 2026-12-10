@@ -394,10 +394,13 @@ impl State {
         }
         if self.screen == screen {
             // A press on the tab of the page already on screen is that page's own gesture:
-            // the watchlist returns to its first row and asks for fresh quotes. Every
-            // other tab has no such gesture, so the press only leaves the search page.
-            if screen == Screen::Watchlist {
-                self.watchlist_top(tx);
+            // the watchlist returns to its first row and asks for fresh quotes, and settings
+            // returns to its first card. The markets slot is an action of its own there, so a
+            // tab press on that page has nothing left to do.
+            match screen {
+                Screen::Watchlist => self.watchlist_top(tx),
+                Screen::Settings => Self::settings_top(tx),
+                Screen::Markets => {}
             }
             return;
         }
@@ -450,6 +453,12 @@ impl State {
     pub fn watchlist_top(&mut self, tx: &mut Tx) {
         tx.scroll_to_y("body", 0.0);
         self.refresh_now(tx);
+    }
+
+    /// The bottom bar's settings slot while that tab is already on screen: back to the first
+    /// card. The page has no feed, so this is the scroll alone.
+    pub fn settings_top(tx: &mut Tx) {
+        tx.scroll_to_y("body", 0.0);
     }
 
     pub fn open_search(&mut self) {

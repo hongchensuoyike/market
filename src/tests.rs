@@ -1251,6 +1251,53 @@ fn the_watchlist_tab_pins_the_list_to_its_top_and_refreshes() {
 }
 
 #[test]
+fn the_settings_tab_returns_to_the_first_card() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Settings;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    let top_y = rt.presented("settings/language-card").unwrap().0[1];
+
+    // The settings page is long: scroll it down and its first card leaves the viewport.
+    rt.wheel(10.0, 300.0, -600.0);
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    let scrolled_y = rt.presented("settings/language-card").unwrap().0[1];
+    assert!(
+        scrolled_y < top_y - 100.0,
+        "the wheel scrolled the page: {scrolled_y} vs {top_y}"
+    );
+
+    // The tab already on screen takes the page back to its first card, with no refresh to
+    // schedule: settings has no feed.
+    let before = rt.state.next_refresh;
+    let (x, y) = rt.find("menu/settings").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    let back_y = rt.presented("settings/language-card").unwrap().0[1];
+    assert!(
+        (back_y - top_y).abs() < 1.0,
+        "the first card is back where it started: {back_y} vs {top_y}"
+    );
+    assert_eq!(
+        rt.state.next_refresh, before,
+        "the settings gesture never arms a refresh"
+    );
+}
+
+#[test]
 fn the_ranking_keeps_market_cap_order_and_one_row_per_ticker() {
     let json = r#"[
       {"symbol":"eth","market_cap_rank":2},
