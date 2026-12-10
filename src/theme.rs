@@ -101,6 +101,14 @@ pub fn kit(dark: bool) -> Kit {
     kit.c.icon_accent = t.brand;
     kit.c.knob_on = t.on_brand;
     kit.c.border_focus = t.brand;
+    // Overlays: the app's scrim and the panel's 18 pt corners and 12 pt padding, so the kit's
+    // dialogs keep this app's spacing unit and the same darkening as before they were kit ones.
+    kit.c.scrim = Color::BLACK.alpha(0.42);
+    kit.metrics.dialog = Some(rune_kit::DialogMetrics {
+        radius: 18.0,
+        padding: metrics::PAD,
+        title: None,
+    });
     kit
 }
 

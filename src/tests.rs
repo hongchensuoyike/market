@@ -808,6 +808,105 @@ fn a_tablet_keeps_the_phone_column_centred_and_lets_only_the_height_grow() {
 }
 
 #[test]
+fn the_clear_confirmation_is_a_modal_dialog_with_a_focus_trap() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Settings;
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "50100.82000000",
+        5.62,
+        1_800_000_000_000,
+    );
+    // Tall enough that the danger button at the foot of the settings page is on screen.
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 1200.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    press(&mut rt, "settings/clear");
+    assert!(rt.state.clear_confirm, "the settings button opens the dialog");
+    assert_eq!(
+        element_role(&rt, "settings/clear-dialog").as_deref(),
+        Some("dialog"),
+        "the panel is the dialog"
+    );
+    let [_, panel_y, panel_w, panel_h] = rt.presented("settings/clear-dialog").unwrap().0;
+    assert_eq!(panel_w, 300.0, "the panel keeps its width");
+    assert!(panel_y > 0.0 && panel_h > 0.0, "the panel is laid out");
+    assert!(
+        rt.presented("settings/clear-cancel").is_some()
+            && rt.presented("settings/clear-confirm").is_some(),
+        "both actions are inside the dialog"
+    );
+
+    // Tab never leaves the dialog.
+    for _ in 0..5 {
+        rt.key(rune::KeyEvent { key: rune::Key::Tab, mods: rune::Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.settle_all();
+        let focus = rt.presented_focus_key().unwrap_or_default().to_string();
+        assert!(
+            matches!(
+                focus.as_str(),
+                "settings/clear-dialog" | "settings/clear-cancel" | "settings/clear-confirm"
+            ),
+            "the trap keeps focus in the dialog, got {focus}"
+        );
+    }
+
+    // Escape closes it and the focus goes back to the button that opened it.
+    rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(!rt.state.clear_confirm, "Escape closes the dialog");
+    assert!(
+        rt.find("settings/clear-dialog").is_none(),
+        "the panel is gone"
+    );
+    assert_eq!(
+        rt.presented_focus_key(),
+        Some("settings/clear"),
+        "focus returns to the trigger"
+    );
+
+    // A press on the scrim outside the panel closes it too.
+    press(&mut rt, "settings/clear");
+    let [scrim_x, scrim_y, _, _] = rt.presented("settings/clear-scrim").unwrap().0;
+    rt.pointer_down(scrim_x + 8.0, scrim_y + 8.0);
+    rt.pointer_up(scrim_x + 8.0, scrim_y + 8.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(!rt.state.clear_confirm, "the scrim dismisses the dialog");
+
+    // Cancel leaves the watchlist alone.
+    press(&mut rt, "settings/clear");
+    press(&mut rt, "settings/clear-cancel");
+    assert!(!rt.state.clear_confirm, "cancel closes the dialog");
+    assert_eq!(rt.state.watched.len(), 1, "cancel keeps every row");
+
+    // Confirm empties it, as the custom panel did.
+    press(&mut rt, "settings/clear");
+    press(&mut rt, "settings/clear-confirm");
+    assert!(!rt.state.clear_confirm, "confirm closes the dialog");
+    assert!(rt.state.watched.is_empty(), "confirm clears the watchlist");
+}
+
+/// Press one element by key, then land the frame that follows the change.
+fn press(rt: &mut rune::Runtime<crate::app::State>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key} is not laid out"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+}
+
+#[test]
 fn the_titlebar_offers_maximize_until_the_window_is_maximized() {
     let mut rt = desktop_window((390.0, 876.0));
     crate::i18n::set_locale(0);
@@ -876,6 +975,14 @@ fn element_label(rt: &rune::Runtime<crate::app::State>, key: &str) -> Option<Str
         .into_iter()
         .find(|e| e.key.as_deref() == Some(key))
         .and_then(|e| e.label)
+}
+
+/// One element's accessibility role, looked up by key.
+fn element_role(rt: &rune::Runtime<crate::app::State>, key: &str) -> Option<String> {
+    rt.elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .map(|e| e.role.to_string())
 }
 #[test]
 fn layout_values_clamp_to_their_range() {

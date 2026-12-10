@@ -1,7 +1,7 @@
 //! The root view: the fixed phone column, its desktop titlebar, and the floating layers.
 //! Layers live inside the phone, so an open sheet never covers the desktop titlebar band.
 
-use rune::{Color, Cx, El, col, el, row, text};
+use rune::{Cx, El, col, row, text};
 
 use crate::app::{Screen, State};
 use crate::theme::{self, AppTheme, metrics};
@@ -29,7 +29,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         layers.push(ui::chart::sheet(s, &t));
     }
     if s.clear_confirm {
-        layers.push(clear_dialog(&t));
+        // The kit dialog mounts its own scrim and panel: the phone gets both.
+        layers.extend(clear_dialog(&t));
     }
     let phone = col()
         .key("phone")
@@ -98,19 +99,64 @@ fn has_titlebar(_cx: &Cx<State>) -> bool {
     false
 }
 
-fn clear_dialog(t: &AppTheme) -> El {
-    let panel = col()
-        .key("settings/clear-dialog")
-        .w(300.0)
-        .gap(14.0)
-        .padding(18.0)
-        .radius(18.0)
-        .fill(t.surface)
-        .border(1.0, t.line)
-        .shadow(10.0, 30.0, t.shadow)
-        .modal(true, |s: &mut State| s.clear_confirm = false)
-        .modal_scope("phone")
-        .on_escape(|s: &mut State, _| s.clear_confirm = false)
+/// The clear-watchlist confirmation. The kit's dialog owns the scrim, the modal focus trap,
+/// Escape, the outside press and the focus restore; the question and the two actions are the
+/// page's own.
+fn clear_dialog(t: &AppTheme) -> Vec<El> {
+    let k = theme::kit(t.dark);
+    let mut layer = Vec::new();
+    let actions = row()
+        .w_full()
+        .gap(8.0)
+        .child(
+            row()
+                .key("settings/clear-cancel")
+                .role("button")
+                .label(crate::t!("common.cancel"))
+                .focusable(true)
+                .grow(1.0)
+                .h(42.0)
+                .center()
+                .radius(12.0)
+                .fill(t.surface_2)
+                .border(1.0, t.line)
+                .motion(rune::tok::motion::SNAPPY)
+                .on_press(|s: &mut State| s.clear_confirm = false)
+                .child(
+                    text(crate::t!("common.cancel"))
+                        .font(ui::LABEL)
+                        .color(t.text),
+                ),
+        )
+        .child(
+            row()
+                .key("settings/clear-confirm")
+                .role("button")
+                .label(crate::t!("common.clear"))
+                .focusable(true)
+                .grow(1.0)
+                .h(42.0)
+                .center()
+                .radius(12.0)
+                .fill(t.danger)
+                .motion(rune::tok::motion::SNAPPY)
+                .on_press(|s: &mut State| s.clear_watchlist())
+                .child(
+                    text(crate::t!("common.clear"))
+                        .font(ui::LABEL)
+                        .color(rune::Color::WHITE),
+                ),
+        );
+    // The dialog is named "settings/clear", so its panel keeps the key this page always had:
+    // "settings/clear-dialog".
+    rune_kit::Dialog::new("settings/clear", crate::t!("settings.clear_title"))
+        .open(true)
+        .width(300.0)
+        .fit()
+        .header(false)
+        .close_button(false)
+        .body_padded(true)
+        .layer_margin(metrics::PAD)
         .child(
             text(crate::t!("settings.clear_title"))
                 .font(ui::HEADING)
@@ -118,57 +164,8 @@ fn clear_dialog(t: &AppTheme) -> El {
                 .w_full()
                 .wrap(),
         )
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .child(
-                    row()
-                        .key("settings/clear-cancel")
-                        .role("button")
-                        .label(crate::t!("common.cancel"))
-                        .focusable(true)
-                        .grow(1.0)
-                        .h(42.0)
-                        .center()
-                        .radius(12.0)
-                        .fill(t.surface_2)
-                        .border(1.0, t.line)
-                        .motion(rune::tok::motion::SNAPPY)
-                        .on_press(|s: &mut State| s.clear_confirm = false)
-                        .child(
-                            text(crate::t!("common.cancel"))
-                                .font(ui::LABEL)
-                                .color(t.text),
-                        ),
-                )
-                .child(
-                    row()
-                        .key("settings/clear-confirm")
-                        .role("button")
-                        .label(crate::t!("common.clear"))
-                        .focusable(true)
-                        .grow(1.0)
-                        .h(42.0)
-                        .center()
-                        .radius(12.0)
-                        .fill(t.danger)
-                        .motion(rune::tok::motion::SNAPPY)
-                        .on_press(|s: &mut State| s.clear_watchlist())
-                        .child(
-                            text(crate::t!("common.clear"))
-                                .font(ui::LABEL)
-                                .color(rune::Color::WHITE),
-                        ),
-                ),
-        );
-
-    el()
-        .key("settings/scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .fill(Color::BLACK.alpha(0.42))
-        .center()
-        .child(panel)
+        .footer(actions)
+        .on_close(|s: &mut State| s.clear_confirm = false)
+        .build(&k, &mut layer);
+    layer
 }

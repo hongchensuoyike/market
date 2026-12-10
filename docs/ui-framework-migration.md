@@ -178,6 +178,14 @@ header/action/footer semantics the app needs.
 - **Theme and icons.** `theme.rs` maps the brand palette into `Kit`; `icons.rs` owns the SVG
   art. Both already use framework primitives (`PaletteSeed`, `Icon`).
 
+## Upstream gaps found
+
+- **`rune_kit::Dialog` has no `modal_scope` hook** (rev 7cb993de). T1 mounted the dialog inside
+  the phone column, where its scrim covers the page only, but the framework's modal trap is
+  window-wide: on desktop the titlebar band looks live while it is inert. A
+  `Dialog::modal_scope(host)` forwarding to `El::modal_scope` would restore the old scoped
+  trap. Not forked around here.
+
 ## Suggested order
 
 1. **T1** (small, real behaviour gain).
