@@ -29,6 +29,24 @@ cargo test --offline live_apis_answer -- --ignored --nocapture   # 真实接口�
 
 无窗口截图默认按 390 × 876 渲染：上面 32pt 是桌面标题栏，下面是固定的 390 × 844 内容区。
 
+### Android 模拟器
+
+Windows 上运行 `scripts\android-emulator.cmd`：它会启动（或复用）`market-avd` 模拟器、构建 APK、安装并打开 App。
+不需要 Gradle；构建用的是 SDK 自带的 aapt2 / d8 / zipalign / apksigner 加 Rune 的 Kotlin 宿主。
+
+```sh
+scripts\android-emulator.cmd                   # 模拟器 + 构建 + 安装 + 启动
+scripts\android-emulator.cmd -Release          # release 构建
+scripts\android-emulator.cmd -NoBuild          # 只装上次的 APK 并启动
+scripts\android-emulator.cmd -Avd NAME         # 换一个 AVD
+scripts\android-emulator.cmd --build-only      # 只出 APK，不启动模拟器
+scripts\android-emulator.cmd --abi arm64-v8a   # 真机用 arm64
+```
+
+需要 Android SDK（`ANDROID_HOME` 或 `%LOCALAPPDATA%\Android\Sdk`，含 platform-tools、emulator、
+一张 x86_64 系统镜像、NDK、platform 和 build-tools）、JDK 21（java、keytool）和 kotlinc，
+以及 `rustup target add x86_64-linux-android`。首次构建要编译整条 GPU 栈，时间比较长。
+
 ## 功能
 
 - 自选：币对、交易所、最新价、24h 涨跌幅；默认 10 秒刷新，可设 5/10/30/60 秒。页面没有大标题，列表直接从顶部开始。停在自选页时再点一次底部的「自选」格：列表回到第一行并立即刷新一次。

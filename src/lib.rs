@@ -54,3 +54,8 @@ pub fn start() {
     })
     .run();
 }
+
+// The desktop binary calls `start` from `main`; on Android Rune's Kotlin host loads this crate
+// as a `cdylib` and calls it from `JNI_OnLoad`. The macro expands to nothing on every other
+// target, so one entry point serves both (see `android/AndroidManifest.xml`).
+rune::android_main!(start);

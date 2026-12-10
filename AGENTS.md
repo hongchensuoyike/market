@@ -22,6 +22,9 @@ cargo run --offline -- --snap tmp/watchlist-light.png --scene watchlist --settle
 cargo run --offline -- --tree tmp/tree.json --scene watchlist --settle
 cargo test --offline live_apis_answer -- --ignored --nocapture
 powershell -NoProfile -File scripts/fetch-coin-icons.ps1   # refill assets/coin-icons
+scripts\android-emulator.cmd                      # emulator + APK + install + launch
+powershell -NoProfile -File scripts/android-emulator.ps1 --build-only
+powershell -NoProfile -File scripts/make-android-icons.ps1   # refill android/res mipmaps
 ```
 
 `--offline` is deliberate: the machine may not reach the crates.io index. The lockfile and the
@@ -60,6 +63,7 @@ src/store.rs     data dir and atomic write
 src/i18n.rs      two-column catalog; t!/tf! check keys in const
 src/coins.rs     ticker -> bundled logo bytes, ImageCache decode, monogram fallback
 src/scenes/      deterministic offline fixtures
+android/         AndroidManifest + launcher res; the Kotlin host comes from ../rune
 build.rs         scans assets/coin-icons into the bundled icon table
 assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 ```

@@ -12,5 +12,7 @@ applies its own mask.
 - `app-icon.ico`: 16–256 px frames for a Windows executable resource.
 
 `scripts/make-app-icon.ps1` regenerates every file from the SVG (headless Chrome or Edge plus
-System.Drawing; no extra Rust dependency). Nothing in `src/` reads these files yet: the executable
-and the window still carry the framework's default icon.
+System.Drawing; no extra Rust dependency). `app-icon-512.png` is also the source for the Android
+launcher mipmaps: `scripts/make-android-icons.ps1` resizes it into `android/res/mipmap-*` (the APK
+then carries its own icon instead of reading `assets/` at run time). Nothing in `src/` reads these
+files yet: the executable and the window still carry the framework's default icon.
