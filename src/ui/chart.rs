@@ -1,12 +1,9 @@
 //! The K-line modal: five candle fields and the candles themselves, for one pair at one
 //! interval. Opened by tapping a row on either list page.
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use rune::tok::motion;
 use rune::{
-    Align, Color, Drag, El, Key, KeyEvent, Live, Shape, TextStyle, canvas_with, col, el, row, text,
+    Align, Color, Drag, El, Key, KeyEvent, Shape, TextStyle, canvas_with, col, el, row, text,
 };
 
 use crate::app::{ChartPhase, ChartState, State};
@@ -21,11 +18,6 @@ const PLOT_H: f32 = 168.0;
 /// use it so switching phases cannot resize the panel.
 const BODY_H: f32 = 236.0;
 const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
-/// The floating readout over the plot: its width, and the margins that keep it inside the
-/// plot's rounded corners.
-const READOUT_W: f32 = 158.0;
-const READOUT_INSET: f32 = 6.0;
-const READOUT_TOP: f32 = 8.0;
 
 pub fn sheet(s: &State, t: &AppTheme) -> El {
     let Some(chart) = &s.chart else {
@@ -150,15 +142,15 @@ fn interval_label(interval: Interval) -> &'static str {
 }
 
 fn body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
-    // The row under the header is the market's newest candle and never follows the pointer;
-    // the pointer reads a candle in the floating readout over the plot instead.
-    match (&chart.phase, chart.candles.last()) {
-        (ChartPhase::Ready, Some(last)) => col()
+    // The five figures under the header are the candle being read: the pointed one while the
+    // pointer is over the plot, the newest when it leaves. Nothing over the plot repeats them.
+    match (&chart.phase, pointed(chart)) {
+        (ChartPhase::Ready, Some(candle)) => col()
             .key("chart/data")
             .w_full()
             .gap(12.0)
-            .child(stats(t, last))
-            .child(volume(t, last))
+            .child(stats(t, candle))
+            .child(volume(t, candle))
             .child(plot(t, chart, up, down)),
         (ChartPhase::Failed(error), _) => col()
             .key("chart/data")
@@ -191,20 +183,29 @@ fn body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
     }
 }
 
-/// The five fields of the newest candle, in the order every chart reads them.
+/// The candle the header describes: the pointed one, or the newest one when the pointer is
+/// off the plot.
+fn pointed(chart: &ChartState) -> Option<&Candle> {
+    chart
+        .hover
+        .and_then(|i| chart.candles.get(i))
+        .or_else(|| chart.candles.last())
+}
+
+/// The five fields of the candle being read, in the order every chart reads them.
 fn stats(t: &AppTheme, candle: &Candle) -> El {
     row()
         .key("chart/stats")
         .w_full()
         .gap(6.0)
         .items_start()
-        .child(stat(t, crate::t!("chart.open"), &candle.open))
-        .child(stat(t, crate::t!("chart.high"), &candle.high))
-        .child(stat(t, crate::t!("chart.low"), &candle.low))
-        .child(stat(t, crate::t!("chart.close"), &candle.close))
+        .child(stat(t, "open", crate::t!("chart.open"), &candle.open))
+        .child(stat(t, "high", crate::t!("chart.high"), &candle.high))
+        .child(stat(t, "low", crate::t!("chart.low"), &candle.low))
+        .child(stat(t, "close", crate::t!("chart.close"), &candle.close))
 }
 
-fn stat(t: &AppTheme, label: &'static str, value: &str) -> El {
+fn stat(t: &AppTheme, field: &str, label: &'static str, value: &str) -> El {
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -212,6 +213,7 @@ fn stat(t: &AppTheme, label: &'static str, value: &str) -> El {
         .child(text(label).font(ui::MICRO).color(t.faint).truncate())
         .child(
             text(format_price(value))
+                .key(format!("chart/stat/{field}"))
                 .font(VALUE)
                 .color(t.text)
                 .truncate(),
@@ -227,6 +229,7 @@ fn volume(t: &AppTheme, candle: &Candle) -> El {
         .child(text(crate::t!("chart.volume")).font(ui::MICRO).color(t.faint))
         .child(
             text(format_volume(&candle.volume))
+                .key("chart/volume/value")
                 .font(ui::CAPTION.mono())
                 .color(t.text)
                 .grow(1.0)
@@ -262,19 +265,7 @@ fn plot(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         bands = bands.child(band);
     }
 
-    // The readout floats above the candle being read. Its x is laid out here from the last
-    // measured plot width and refreshed from the live offset once layout reports a new one,
-    // so a resize moves it without a rebuild. It is paint-only on purpose: following the
-    // pointer must not re-lay-out the chart.
-    let slot = readout_slot();
-    let width = slot.borrow().width.get();
-    let x = slot.borrow().x.clone();
-    if let Some(i) = hover {
-        slot.borrow().x.set([readout_left(width, i, n), READOUT_TOP]);
-    }
-    let layout_slot = Rc::clone(&slot);
-    let readout = hover.map(|i| readout(t, &candles[i], &x));
-    let mut plot = el()
+    let plot = el()
         .key("chart/plot")
         .role("img")
         .label(crate::tf!(
@@ -287,14 +278,6 @@ fn plot(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         .radius(12.0)
         .fill(t.sunken)
         .clip_soft(12.0)
-        .on_layout_any(move |rect, tx| {
-            let mut slot = layout_slot.borrow_mut();
-            slot.width.set(rect[2]);
-            if let Some(i) = hover {
-                slot.x.set([readout_left(rect[2], i, n), READOUT_TOP]);
-                tx.live_only();
-            }
-        })
         // A finger or a held mouse drags across the plot to read candle after candle; a
         // pointer that leaves puts the newest back on show.
         .on_drag(move |s: &mut State, d: &mut Drag, _| {
@@ -343,82 +326,7 @@ fn plot(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
                 .role("presentation"),
         )
         .child(bands);
-    if let Some(readout) = readout {
-        plot = plot.child(readout);
-    }
     plot
-}
-
-/// One live x for the readout, plus the plot width its position is derived from.
-struct ReadoutSlot {
-    width: Cell<f32>,
-    x: Live<[f32; 2]>,
-}
-
-impl ReadoutSlot {
-    fn new() -> Self {
-        Self {
-            width: Cell::new(0.0),
-            x: Live::new([READOUT_INSET, READOUT_TOP]),
-        }
-    }
-}
-
-fn readout_slot() -> Rc<std::cell::RefCell<ReadoutSlot>> {
-    rune::runtime_slot(ReadoutSlot::new, None)
-}
-
-/// The readout's left edge in plot points: centred on candle `i`, kept inside the rounded
-/// plot. A zero width (before the first layout) pins it to the inset.
-fn readout_left(width: f32, i: usize, n: usize) -> f32 {
-    let center = (i as f32 + 0.5) / n.max(1) as f32 * width;
-    let last = (width - READOUT_W - READOUT_INSET).max(READOUT_INSET);
-    (center - READOUT_W * 0.5).clamp(READOUT_INSET, last)
-}
-
-/// The four prices of the candle under the pointer, in a card that sits over the plot. The
-/// label goes above its value so a long English label cannot squeeze the number out.
-fn readout(t: &AppTheme, candle: &Candle, x: &Live<[f32; 2]>) -> El {
-    col()
-        .key("chart/readout")
-        .absolute(0.0, 0.0)
-        .w(READOUT_W)
-        .gap(4.0)
-        .padding(8.0)
-        .radius(9.0)
-        // Deliberately see-through: the candles behind the card stay visible, and the card
-        // reads as an overlay rather than a panel punched out of the chart.
-        .fill(t.surface.alpha(0.5))
-        .border(1.0, t.line_strong)
-        .live_offset(x)
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .child(field(t, crate::t!("chart.open"), &candle.open))
-                .child(field(t, crate::t!("chart.high"), &candle.high)),
-        )
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .child(field(t, crate::t!("chart.low"), &candle.low))
-                .child(field(t, crate::t!("chart.close"), &candle.close)),
-        )
-}
-
-fn field(t: &AppTheme, label: &'static str, value: &str) -> El {
-    col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(1.0)
-        .child(text(label).font(ui::MICRO).color(t.faint).truncate())
-        .child(
-            text(format_price(value))
-                .font(TextStyle::new(10.5, 600.0).mono())
-                .color(t.muted)
-                .truncate(),
-        )
 }
 
 /// One wick and one body per candle, plus three faint gridlines. Coordinates are points, so a

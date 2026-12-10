@@ -1612,35 +1612,62 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
     let [px, py, pw, ph] = rt.presented("chart/plot").unwrap().0;
     let mid = py + ph / 2.0;
 
-    // The middle of the plot is the middle candle.
+    // The middle of the plot is the middle candle, and the header reads that candle.
     rt.pointer_move(px + pw * 0.5, mid);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(30));
-
-    // The readout sits in the plot, next to the candle it describes.
-    let [rx, ry, rw, rh] = rt.presented("chart/readout").expect("readout").0;
+    assert_header_reads(&rt, 30);
     assert!(
-        rx >= px + 5.9 && rx + rw <= px + pw - 5.9 && ry >= py && ry + rh <= py + ph,
-        "readout inside the plot: {rx},{ry} {rw}x{rh} in {px},{py} {pw}x{ph}"
+        rt.find("chart/readout").is_none(),
+        "the plot carries no price card"
     );
-    let middle = rx;
 
-    // The last slot is the newest candle.
+    // The last slot is the newest candle, and the header follows the pointer there.
     rt.pointer_move(px + pw - 1.0, mid);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
-    let [rx, _, rw, _] = rt.presented("chart/readout").expect("readout").0;
-    assert!(rx > middle, "the readout follows the pointer: {middle} -> {rx}");
-    assert!(rx + rw <= px + pw - 5.9, "readout stays inside the right edge: {rx}+{rw}");
+    assert_header_reads(&rt, 59);
 
-    // Leaving the plot puts the newest candle back on show and drops the readout.
+    // Leaving the plot puts the newest candle back on show.
     rt.pointer_move(5.0, 5.0);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, None);
-    assert!(rt.find("chart/readout").is_none(), "readout leaves the plot");
+    assert_header_reads(&rt, 59);
+}
+
+/// One element's shown text, looked up by key.
+fn element_text(rt: &rune::Runtime<crate::app::State>, key: &str) -> Option<String> {
+    rt.elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .and_then(|e| e.text)
+}
+
+/// The header's five figures are the candle at `index`, taken from the exchange's raw strings.
+fn assert_header_reads(rt: &rune::Runtime<crate::app::State>, index: usize) {
+    let candles = &rt.state.chart.as_ref().expect("chart").candles;
+    let candle = &candles[index];
+    for (field, raw) in [
+        ("open", &candle.open),
+        ("high", &candle.high),
+        ("low", &candle.low),
+        ("close", &candle.close),
+    ] {
+        let key = format!("chart/stat/{field}");
+        assert_eq!(
+            element_text(rt, &key).as_deref(),
+            Some(format_price(raw).as_str()),
+            "{key} reads candle {index}"
+        );
+    }
+    assert_eq!(
+        element_text(rt, "chart/volume/value").as_deref(),
+        Some(crate::model::format_volume(&candle.volume).as_str()),
+        "the volume reads candle {index}"
+    );
 }
 
 #[test]

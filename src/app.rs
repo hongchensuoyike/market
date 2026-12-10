@@ -487,8 +487,8 @@ impl State {
         self.start_chart();
     }
 
-    /// Point the readout at one candle while the pointer is over the plot, or back at the
-    /// newest one when it leaves.
+    /// Point the header's five fields at one candle while the pointer is over the plot, or
+    /// back at the newest one when it leaves.
     pub fn hover_chart(&mut self, index: Option<usize>) {
         let Some(chart) = &mut self.chart else {
             return;
