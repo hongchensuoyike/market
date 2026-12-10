@@ -476,7 +476,8 @@ fn marks(candles: &[Candle], size: [f32; 2], up: Color, down: Color) -> Shape {
 }
 
 /// One bar per candle for its volume, scaled to the series' largest bar, plus the locator line
-/// on the pointed candle. Bars keep the candle's colour and dim while another candle is read.
+/// on the pointed candle. Bars are solid: the locator marks the pointed one, nothing masks
+/// the rest.
 fn volume_marks(
     candles: &[Candle],
     hover: Option<usize>,
@@ -509,11 +510,6 @@ fn volume_marks(
         let open = value(&candle.open);
         let close = value(&candle.close);
         let color = if close >= open { up } else { down };
-        let color = if hover.is_some() && hover != Some(i) {
-            color.alpha(0.6)
-        } else {
-            color
-        };
         let bar_h = (volumes[i] / max * (h - top_pad)).max(0.0);
         let centre = slot * (i as f32 + 0.5);
         shape = shape.rect(
