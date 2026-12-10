@@ -31,7 +31,6 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("chart.low", ["Low", "低"]),
     ("chart.close", ["Close", "收"]),
     ("chart.volume", ["Volume", "量"]),
-    ("chart.date", ["Date", "日期"]),
     ("chart.loading", ["Loading candles", "K 线加载中"]),
     ("chart.failed", ["Candles unavailable", "K 线加载失败"]),
     ("search.title", ["Search", "搜索"]),

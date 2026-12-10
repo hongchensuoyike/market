@@ -20,12 +20,20 @@ const PLOT_H: f32 = 168.0;
 const BODY_H: f32 = 266.0;
 const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
 
-/// The readout box a price row puts beside the hovered candle: its height, the width it needs
-/// before a candle is too close to the right edge to keep the box on that side, and its margin
-/// from the plot's edges.
+/// The price box a pointer row puts beside the hovered candle: its height, the width it needs
+/// before a candle is too close to an edge to keep the box on that side, and the gap between
+/// the candle and the box.
 const READOUT_H: f32 = 20.0;
-const READOUT_W: f32 = 104.0;
-const READOUT_INSET: f32 = 6.0;
+const READOUT_W: f32 = 92.0;
+const READOUT_GAP: f32 = 10.0;
+
+/// The date under the plot: a fixed box kept centred on the pointed candle's vertical line, so
+/// the text can be placed without measuring it.
+const DATE_W: f32 = 82.0;
+const DATE_H: f32 = 18.0;
+/// How far the date may lean past the plot towards the panel's padding, so the newest and
+/// oldest candles can still keep it centred on their line.
+const DATE_OVERFLOW: f32 = 12.0;
 
 pub fn sheet(s: &State, t: &AppTheme) -> El {
     let Some(chart) = &s.chart else {
@@ -161,7 +169,7 @@ fn body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
             .child(stats(t, candle))
             .child(volume(t, candle))
             .child(plot(t, chart, index, up, down))
-            .child(date(t, candle)),
+            .child(date(t, chart, index, candle)),
         (ChartPhase::Failed(error), _) => col()
             .key("chart/data")
             .w_full()
@@ -203,22 +211,29 @@ fn read(chart: &ChartState) -> Option<(usize, &Candle)> {
     chart.candles.get(index).map(|candle| (index, candle))
 }
 
-/// The candle's own date, under the plot: the same candle the five fields read.
-fn date(t: &AppTheme, candle: &Candle) -> El {
-    row()
+/// The candle's own date, under the plot, centred on the same vertical line that marks the
+/// pointed candle. Near either edge the box stops at the plot instead of spilling past it.
+fn date(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle) -> El {
+    let width = chart.plot_w;
+    let n = chart.candles.len();
+    let left = if width > 0.0 && n > 0 {
+        let centre = (index as f32 + 0.5) / n as f32 * width;
+        (centre - DATE_W * 0.5).clamp(-DATE_OVERFLOW, width - DATE_W + DATE_OVERFLOW)
+    } else {
+        0.0
+    };
+    el()
         .key("chart/date")
         .w_full()
-        .gap(8.0)
-        .center_y()
-        .child(text(crate::t!("chart.date")).font(ui::MICRO).color(t.faint))
+        .h(DATE_H)
         .child(
             text(format_date(candle.time_ms))
                 .key("chart/date/value")
                 .font(ui::CAPTION.mono())
                 .color(t.text)
-                .grow(1.0)
-                .align(Align::End)
-                .truncate(),
+                .w(DATE_W)
+                .align(Align::Center)
+                .pin(Some(left), Some(0.0), None, None),
         )
 }
 
@@ -376,22 +391,27 @@ fn plot(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color) 
                 .role("presentation"),
         )
         .child(bands);
-    if let Some(band) = chart.band {
-        if let Some(candle) = chart.candles.get(index) {
-            plot = plot.child(readout(t, chart, index, candle, band));
+    // The readout needs the plot's measured width: it sits beside the candle, not at the edge.
+    if chart.plot_w > 0.0 {
+        if let Some(band) = chart.band {
+            if let Some(candle) = chart.candles.get(index) {
+                plot = plot.child(readout(t, chart, index, candle, band));
+            }
         }
     }
     plot
 }
 
-/// The price readout over the candles: a dashed line at the hovered row's price, run out to
-/// whichever side has room, and a box that names that field and shows its price.
+/// The price readout over the candles: the pointed row's price in a box beside the hovered
+/// candle, joined to it by a short dashed leader. Which field the price is reads from the
+/// leader's height, so the box carries no name. It hugs the candle and flips to its other side
+/// when the plot runs out before the box does.
 fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band: u8) -> El {
-    let (label, raw) = match band {
-        0 => (crate::t!("chart.high"), candle.high.as_str()),
-        1 => (crate::t!("chart.open"), candle.open.as_str()),
-        2 => (crate::t!("chart.close"), candle.close.as_str()),
-        _ => (crate::t!("chart.low"), candle.low.as_str()),
+    let raw = match band {
+        0 => candle.high.as_str(),
+        1 => candle.open.as_str(),
+        2 => candle.close.as_str(),
+        _ => candle.low.as_str(),
     };
     let y = row_y(&chart.candles, raw)
         .map_or(PLOT_H * 0.5, |fraction| fraction * PLOT_H)
@@ -404,11 +424,20 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
     } else {
         (index as f32 + 0.5) / n as f32 * width
     };
-    // A candle too close to the right edge flips the box to the left, so the price is always
-    // inside the plot.
-    let right = width <= 0.0 || centre + READOUT_INSET + READOUT_W <= width;
+    // Right of the candle is the default; a candle near the right edge takes the box on its
+    // left, and a candle with little room on either side takes the roomier one.
+    let room_right = width - centre - READOUT_GAP;
+    let room_left = centre - READOUT_GAP;
+    let right = if room_right >= READOUT_W {
+        true
+    } else if room_left >= READOUT_W {
+        false
+    } else {
+        room_right >= room_left
+    };
     let line_color = t.muted.alpha(0.7);
 
+    // The leader is only as long as the gap: the box hugs the candle instead of the plot edge.
     let line = canvas_with(move |size, _scale| {
         let w = size[0];
         let cx = if n == 0 {
@@ -416,15 +445,15 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
         } else {
             (index as f32 + 0.5) / n as f32 * w
         };
-        let from_x = if right { cx } else { 0.0 };
-        let to_x = if right { w } else { cx };
+        let from_x = if right { cx } else { cx - READOUT_GAP };
+        let to_x = if right { cx + READOUT_GAP } else { cx };
         Shape::new().stroke_styled(
             [[from_x, y], [to_x, y]],
             false,
             1.0,
             StrokeStyle::new()
                 .with_cap(LineCap::Butt)
-                .with_dash_array([3.0, 3.0]),
+                .with_dash_array([2.0, 2.0]),
             line_color,
         )
     })
@@ -438,18 +467,18 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
     let mut tag = row()
         .key("chart/readout")
         .h(READOUT_H)
-        .max_w((width - READOUT_INSET * 2.0).max(48.0))
-        .gap(4.0)
+        .max_w((if right { room_right } else { room_left }).max(48.0))
         .px(6.0)
         .radius(6.0)
         .fill(t.surface)
         .border(1.0, t.line_strong)
-        .shadow(2.0, 6.0, t.shadow)
+        .shadow(1.0, 4.0, t.shadow)
         .center_y();
+    // Pin the edge that touches the candle, so the box stays close whatever its width.
     tag = if right {
-        tag.pin(None, Some(top), Some(READOUT_INSET), None)
+        tag.pin(Some(centre + READOUT_GAP), Some(top), None, None)
     } else {
-        tag.pin(Some(READOUT_INSET), Some(top), None, None)
+        tag.pin(None, Some(top), Some(width - centre + READOUT_GAP), None)
     };
     let value = text(format_price(raw))
         .key("chart/readout/value")
@@ -464,11 +493,7 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
         .w_full()
         .h_full()
         .child(line)
-        .child(
-            tag
-                .child(text(label).font(ui::MICRO).color(t.faint))
-                .child(value),
-        )
+        .child(tag.child(value))
 }
 
 /// One wick and one body per candle, plus three faint gridlines. Coordinates are points, so a

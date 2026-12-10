@@ -107,11 +107,13 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 - Tapping a row opens the K-line modal for that row's own exchange and pair. Its header shows
   exactly five candle fields (open, high, low, close, volume) and the body is a candle plot
   with one date row under it; the fields and the date read the candle under the pointer, the
-  newest one when the pointer is off the plot. The plot's height is four price rows — high,
-  open, close, low from the top — and the pointed row puts a dashed line and a labelled price
-  box beside the candle, flipping to the left when the candle leaves no room on the right.
-  Day/week/month pick one 60-bar series at a time. Every price comes from the exchange's raw
-  decimal string like every other price.
+  newest one when the pointer is off the plot. The date sits under the plot with its text
+  centred on the pointed candle's vertical line (leaning a little into the panel's padding at
+  the series ends, never past it). The plot's height is four price rows — high, open, close,
+  low from the top — and the pointed row puts a dashed leader and a price-only box tight beside
+  the candle, flipping to the candle's other side when the plot runs out first. Day/week/month
+  pick one 60-bar series at a time. Every price comes from the exchange's raw decimal string
+  like every other price.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through
   `f64`; only the 24h change may be `f64`.
 - A row's coin logo is bundled art keyed by the exchange's base ticker (`assets/coin-icons`,

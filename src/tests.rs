@@ -1687,20 +1687,46 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
         element_text(&rt, "chart/date/value").as_deref(),
         Some(date.as_str())
     );
-    // Halfway across the plot leaves room on the right, so the box stays there.
+    // Halfway across the plot leaves room on the right: the box hugs the candle's column
+    // rather than the plot's edge, and the date sits centred under the same column.
+    let centre = (30.0 + 0.5) / 60.0 * pw;
     let [bx, by, bw, bh] = rt.presented("chart/readout").unwrap().0;
-    assert!(bx > px + pw * 0.5, "the box follows the candle on the right");
+    assert!(
+        (bx - (px + centre + 10.0)).abs() < 0.6,
+        "the box hugs the candle's right side: {bx} vs {}",
+        px + centre + 10.0
+    );
     assert!(bx + bw <= px + pw + 0.5, "and stays inside the plot");
     assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "and inside the plot");
+    let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
+    assert!(
+        (dx + dw * 0.5 - (px + centre)).abs() < 0.6,
+        "the date is centred on the candle's line: {} vs {}",
+        dx + dw * 0.5,
+        px + centre
+    );
 
     // The last slot is the newest candle, and the header follows the pointer there.
     hover_plot(&mut rt, px + pw - 1.0, mid);
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
     assert_header_reads(&rt, 59);
-    // No room past the newest candle: the box flips to the plot's left margin.
-    let [bx, by, _, bh] = rt.presented("chart/readout").unwrap().0;
-    assert!((bx - (px + 6.0)).abs() < 0.6, "the box flips left: {bx}");
+    // No room past the newest candle: the box flips to its left, still tight against it.
+    let newest = (59.0 + 0.5) / 60.0 * pw;
+    let [bx, by, bw, bh] = rt.presented("chart/readout").unwrap().0;
+    assert!(
+        (bx + bw - (px + newest - 10.0)).abs() < 0.6,
+        "the box hugs the candle's left side: {} vs {}",
+        bx + bw,
+        px + newest - 10.0
+    );
+    assert!(bx >= px - 0.5, "and stays inside the plot");
     assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "inside the plot");
+    // At the far right the date may lean a little into the panel's padding, never past it.
+    let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
+    assert!(
+        dx >= px - 12.5 && dx + dw <= px + pw + 12.5,
+        "the date stays by the plot: {dx}+{dw}"
+    );
 
     // Leaving the plot puts the newest candle back on show and drops the readout.
     hover_plot(&mut rt, 5.0, 5.0);
