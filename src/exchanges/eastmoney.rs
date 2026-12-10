@@ -82,7 +82,6 @@ impl Eastmoney {
     /// registry, the same way the pairs' years are.
     pub fn candles(
         &self,
-        exchange: ExchangeId,
         symbol: &str,
         interval: Interval,
         limit: usize,
@@ -104,7 +103,7 @@ impl Eastmoney {
         let Some(data) = envelope.data else {
             return Ok(Vec::new());
         };
-        candles_from(exchange, data.klines.unwrap_or_default())
+        candles_from(symbol, data.klines.unwrap_or_default())
     }
 
     /// The portal's own search: it matches a code, a ticker or a name, and it is the only way
@@ -141,23 +140,26 @@ fn hits_from(envelope: Suggest, exchange: ExchangeId, limit: usize) -> Vec<Searc
         .data
         .into_iter()
         .flatten()
-        .filter(|row| row.classify == classify_of(exchange) && code_fits(exchange, &row.code))
+        .filter(|row| classified(exchange, &row.classify) && code_fits(exchange, &row.code))
         .take(limit)
         .map(|row| SearchHit {
             exchange,
             symbol: row.quote_id,
             base: row.code,
-            quote: exchange.stock_currency().to_string(),
+            quote: exchange.quote_unit().to_string(),
             name: row.name,
         })
         .collect()
 }
 
-fn classify_of(exchange: ExchangeId) -> &'static str {
-    if exchange == ExchangeId::CnStock {
-        "AStock"
-    } else {
-        "UsStock"
+/// The portal files indices, funds, bonds and other markets in the same search as shares, so
+/// the result's own classification is what keeps it a result of the source that asked.
+fn classified(exchange: ExchangeId, classify: &str) -> bool {
+    match exchange {
+        ExchangeId::CnStock => classify == "AStock",
+        ExchangeId::UsStock => classify == "UsStock",
+        // The A-share indices, the US ones, and the Nasdaq's own index series.
+        _ => matches!(classify, "Index" | "UniversalIndex" | "NDI"),
     }
 }
 
@@ -215,8 +217,8 @@ fn scaled(value: &Option<Value>, decimals: i32) -> Option<String> {
     Some(shift_decimal(&raw, -decimals))
 }
 
-fn candles_from(exchange: ExchangeId, rows: Vec<String>) -> Result<Vec<Candle>, FetchError> {
-    let lots = exchange == ExchangeId::CnStock;
+fn candles_from(symbol: &str, rows: Vec<String>) -> Result<Vec<Candle>, FetchError> {
+    let lots = counts_lots(symbol);
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let mut fields = row.split(',');
@@ -245,17 +247,33 @@ fn candles_from(exchange: ExchangeId, rows: Vec<String>) -> Result<Vec<Candle>, 
     Ok(out)
 }
 
+/// An A-share instrument counts its volume in lots (手, 100 shares) while a US one counts
+/// shares; the instrument's own market prefix says which, and an index follows its market the
+/// same way (the CSI 300 in lots, the Nasdaq 100 in shares).
+fn counts_lots(symbol: &str) -> bool {
+    symbol.starts_with("0.") || symbol.starts_with("1.")
+}
+
 /// A US ticker is letters (with `.` or `_` for a share class); the portal also files notes and
-/// rights under a code with digits in it (`AAPL22`), which are not shares.
+/// rights under a code with digits in it (`AAPL22`), which are not shares. An index code may
+/// carry digits of its own (`NDX100`), so it only has to be a plausible code.
 fn code_fits(exchange: ExchangeId, code: &str) -> bool {
-    if exchange == ExchangeId::CnStock {
-        return code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit());
+    let shaped = |limit: usize| {
+        !code.is_empty()
+            && code.len() <= limit
+            && code
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'_')
+    };
+    match exchange {
+        ExchangeId::CnStock => code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit()),
+        ExchangeId::Index => shaped(10),
+        _ => !code.is_empty()
+            && code.len() <= 6
+            && code
+                .bytes()
+                .all(|byte| byte.is_ascii_alphabetic() || byte == b'.' || byte == b'_'),
     }
-    !code.is_empty()
-        && code.len() <= 6
-        && code
-            .bytes()
-            .all(|byte| byte.is_ascii_alphabetic() || byte == b'.' || byte == b'_')
 }
 
 #[cfg(test)]
@@ -265,12 +283,12 @@ pub(crate) fn parse_quote(text: &str) -> Option<Quote> {
 }
 
 #[cfg(test)]
-pub(crate) fn parse_candles(text: &str, exchange: ExchangeId) -> Result<Vec<Candle>, FetchError> {
+pub(crate) fn parse_candles(text: &str, symbol: &str) -> Result<Vec<Candle>, FetchError> {
     let envelope: Envelope<Klines> = serde_json::from_str(text).map_err(|_| FetchError::Parse)?;
     let Some(data) = envelope.data else {
         return Ok(Vec::new());
     };
-    candles_from(exchange, data.klines.unwrap_or_default())
+    candles_from(symbol, data.klines.unwrap_or_default())
 }
 
 #[cfg(test)]

@@ -121,6 +121,9 @@ pub struct Prefs {
     /// Shanghai, Shenzhen and Beijing listed shares, quoted by Eastmoney.
     #[serde(default = "yes")]
     pub cn_stock: bool,
+    /// Share and equity indices, from the same portal.
+    #[serde(default = "yes")]
+    pub indices: bool,
     #[serde(default)]
     pub watched: Vec<Watched>,
     /// Height of one watchlist row, in points.
@@ -156,6 +159,7 @@ impl Default for Prefs {
             okx: true,
             us_stock: true,
             cn_stock: true,
+            indices: true,
             watched: Vec::new(),
             row_h: DEFAULT_ROW_H,
             bottom_bar_h: DEFAULT_BOTTOM_BAR_H,
@@ -199,6 +203,7 @@ impl Prefs {
             ExchangeId::Okx => self.okx,
             ExchangeId::UsStock => self.us_stock,
             ExchangeId::CnStock => self.cn_stock,
+            ExchangeId::Index => self.indices,
         }
     }
 
@@ -208,6 +213,7 @@ impl Prefs {
             ExchangeId::Okx => self.okx = on,
             ExchangeId::UsStock => self.us_stock = on,
             ExchangeId::CnStock => self.cn_stock = on,
+            ExchangeId::Index => self.indices = on,
         }
     }
 

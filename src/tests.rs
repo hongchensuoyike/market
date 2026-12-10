@@ -68,6 +68,7 @@ fn preferences_drop_duplicates_and_keep_one_exchange() {
         okx: false,
         us_stock: false,
         cn_stock: false,
+        indices: false,
         refresh_secs: 7,
         ..Prefs::default()
     };
@@ -2007,14 +2008,14 @@ fn shift_decimal_moves_the_point_without_a_float() {
 #[test]
 fn a_share_row_reads_its_code_above_its_name() {
     crate::i18n::set_locale(0);
-    let cn = Watched::stock(ExchangeId::CnStock, "1.600000", "600000", "浦发银行");
+    let cn = Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行");
     assert_eq!(cn.key(), "cn_stock/1.600000");
     assert_eq!(cn.title(), "600000");
     assert_eq!(cn.subtitle(), "浦发银行");
     assert_eq!(cn.badge(), "浦发银行");
     assert_eq!(cn.quote, "CNY");
 
-    let us = Watched::stock(ExchangeId::UsStock, "105.AAPL", "aapl", "苹果");
+    let us = Watched::listed(ExchangeId::UsStock, "105.AAPL", "aapl", "苹果");
     assert_eq!(us.base, "AAPL");
     assert_eq!(us.quote, "USD");
 
@@ -2048,7 +2049,7 @@ fn eastmoney_quote_skips_an_instrument_it_does_not_price() {
 #[test]
 fn eastmoney_candles_count_shares_on_both_markets() {
     let cn = r#"{"rc":0,"data":{"klines":["2026-12-10,10.34,10.27,10.35,10.19,561570,577398790.00"]}}"#;
-    let candles = crate::exchanges::eastmoney::parse_candles(cn, ExchangeId::CnStock).unwrap();
+    let candles = crate::exchanges::eastmoney::parse_candles(cn, "1.600000").unwrap();
     assert_eq!(candles.len(), 1);
     let candle = &candles[0];
     // Eastmoney orders date, open, close, high, low.
@@ -2064,7 +2065,7 @@ fn eastmoney_candles_count_shares_on_both_markets() {
     );
 
     let us = r#"{"rc":0,"data":{"klines":["2026-12-09,348.840,352.270,354.700,345.330,99816031,35055211008.000"]}}"#;
-    let candles = crate::exchanges::eastmoney::parse_candles(us, ExchangeId::UsStock).unwrap();
+    let candles = crate::exchanges::eastmoney::parse_candles(us, "105.AAPL").unwrap();
     assert_eq!(candles[0].volume, "99816031", "a US listing counts shares");
 }
 
@@ -2097,6 +2098,7 @@ fn preferences_keep_one_source_on_whatever_it_is() {
         okx: false,
         us_stock: false,
         cn_stock: false,
+        indices: false,
         ..Prefs::default()
     };
     prefs.sanitize();
@@ -2109,15 +2111,15 @@ fn preferences_keep_one_source_on_whatever_it_is() {
     };
     assert_eq!(
         prefs.enabled(),
-        vec![ExchangeId::UsStock, ExchangeId::CnStock]
+        vec![ExchangeId::UsStock, ExchangeId::CnStock, ExchangeId::Index]
     );
     prefs.sanitize();
-    assert!(!prefs.binance, "two live sources are enough");
-    assert_eq!(prefs.enabled().len(), 2);
+    assert!(!prefs.binance, "three live sources are enough");
+    assert_eq!(prefs.enabled().len(), 3);
 }
 
 #[test]
-fn one_failing_source_among_four_is_that_sources_error() {
+fn one_failing_source_among_five_is_that_sources_error() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
@@ -2132,6 +2134,7 @@ fn one_failing_source_among_four_is_that_sources_error() {
         (ExchangeId::Okx, FetchError::Network),
         (ExchangeId::UsStock, FetchError::Timeout),
         (ExchangeId::CnStock, FetchError::Timeout),
+        (ExchangeId::Index, FetchError::Timeout),
     ]);
     assert_eq!(
         state.feed_error(),
@@ -2145,7 +2148,7 @@ fn tapping_a_share_row_opens_its_chart_with_the_sources_own_id() {
     let mut state = crate::app::State::default();
     state.scene_state();
     state.seed_quote(
-        Watched::stock(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
         "352.270",
         0.84,
         1,
@@ -2179,6 +2182,55 @@ fn tapping_a_share_row_opens_its_chart_with_the_sources_own_id() {
     assert_eq!(chart.row.title(), "AAPL");
 }
 
+#[test]
+fn an_index_row_leads_with_its_name_and_keeps_its_code_below() {
+    let row = Watched::listed(ExchangeId::Index, "1.000300", "000300", "沪深300");
+    assert_eq!(row.key(), "index/1.000300");
+    assert_eq!(row.title(), "沪深300");
+    assert_eq!(row.subtitle(), "000300");
+    assert_eq!(row.badge(), "沪深300");
+    assert_eq!(row.quote, "PTS", "an index is counted in points, not in a currency");
+}
+
+#[test]
+fn eastmoney_search_files_indices_apart_from_shares() {
+    let json = r#"{"QuotationCodeTable":{"Data":[
+        {"Code":"000300","Name":"沪深300","Classify":"Index","QuoteID":"1.000300"},
+        {"Code":"399006","Name":"创业板指","Classify":"Index","QuoteID":"0.399006"},
+        {"Code":"NDX100","Name":"纳斯达克100","Classify":"UniversalIndex","QuoteID":"100.NDX100"},
+        {"Code":"HXC","Name":"纳斯达克中国金龙指数","Classify":"NDI","QuoteID":"251.HXC"},
+        {"Code":"600000","Name":"浦发银行","Classify":"AStock","QuoteID":"1.600000"},
+        {"Code":"510300","Name":"沪深300ETF","Classify":"Fund","QuoteID":"1.510300"},
+        {"Code":"AAPL","Name":"苹果","Classify":"UsStock","QuoteID":"105.AAPL"}
+    ]}}"#;
+    let hits = crate::exchanges::eastmoney::parse_search(json, ExchangeId::Index, 10);
+    assert_eq!(hits.len(), 4, "shares and funds are not indices");
+    assert_eq!(hits[0].symbol, "1.000300");
+    assert_eq!(hits[0].quote, "PTS");
+    assert_eq!(hits[0].name, "沪深300");
+    assert!(hits.iter().any(|hit| hit.symbol == "100.NDX100"));
+    assert!(hits.iter().any(|hit| hit.symbol == "251.HXC"));
+
+    // The share sources keep their own classes: an index is not a share.
+    let cn = crate::exchanges::eastmoney::parse_search(json, ExchangeId::CnStock, 10);
+    assert_eq!(cn.len(), 1);
+    assert_eq!(cn[0].base, "600000");
+}
+
+#[test]
+fn an_index_candle_counts_lots_by_its_own_market() {
+    // The CSI 300 counts aggregate lots like an A-share; the Nasdaq 100 counts shares.
+    let csi = r#"{"rc":0,"data":{"klines":["2026-12-10,4009.06,4016.95,4053.65,3993.71,179053753,435742169158.00"]}}"#;
+    let candle = &crate::exchanges::eastmoney::parse_candles(csi, "1.000300").unwrap()[0];
+    assert_eq!(candle.close, "4016.95");
+    assert_eq!(candle.volume, "17905375300", "an A-share lot is a hundred shares");
+    assert_eq!(candle.quote_volume, "435742169158.00");
+
+    let ndx = r#"{"rc":0,"data":{"klines":["2026-12-09,23920.44,24063.38,24159.43,23674.98,7913897728,0.00"]}}"#;
+    let candle = &crate::exchanges::eastmoney::parse_candles(ndx, "100.NDX100").unwrap()[0];
+    assert_eq!(candle.volume, "7913897728", "a US listing counts shares");
+    assert_eq!(candle.quote_volume, "0.00", "the portal publishes no index turnover");
+}
 #[test]
 #[ignore = "hits the live public endpoints; run manually"]
 fn live_stock_apis_answer() {
@@ -2237,4 +2289,26 @@ fn live_stock_apis_answer() {
             "{exchange:?} year starts on January 1st"
         );
     }
+
+    // Indices: the A-share ones and the US ones are one source with one shape.
+    let index = registry.search("沪深300", &[ExchangeId::Index]);
+    assert!(!index.hits.is_empty(), "index search: {:?}", index.errors);
+    let csi = index
+        .hits
+        .iter()
+        .find(|hit| hit.symbol == "1.000300")
+        .expect("CSI 300");
+    let feed = registry.feed(&[csi.watched()], &[ExchangeId::Index]);
+    assert_eq!(feed.quotes.len(), 1, "index feed errors: {:?}", feed.errors);
+    assert!(feed.quotes[0].1.change_pct.is_some());
+
+    let ndx = registry
+        .candles(ExchangeId::Index, "100.NDX100", crate::model::Interval::Day, 60)
+        .unwrap();
+    assert!(!ndx.is_empty(), "nasdaq daily");
+    let years = registry
+        .candles(ExchangeId::Index, "100.NDX100", crate::model::Interval::Year, 60)
+        .unwrap();
+    assert!(years.len() >= 3, "nasdaq years: {}", years.len());
+    assert!(crate::model::format_date(years[0].time_ms).ends_with("-01-01"));
 }

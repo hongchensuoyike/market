@@ -88,7 +88,7 @@ impl Registry {
             let result = match exchange {
                 ExchangeId::Binance => self.binance.search(query, 15),
                 ExchangeId::Okx => self.okx.search(query, 15),
-                ExchangeId::UsStock | ExchangeId::CnStock => {
+                ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index => {
                     self.eastmoney.search(query, *exchange, 15)
                 }
             };
@@ -122,8 +122,8 @@ impl Registry {
         let candles = match exchange {
             ExchangeId::Binance => self.binance.candles(symbol, interval, limit),
             ExchangeId::Okx => self.okx.candles(symbol, interval, limit),
-            ExchangeId::UsStock | ExchangeId::CnStock => {
-                self.eastmoney.candles(exchange, symbol, interval, limit)
+            ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index => {
+                self.eastmoney.candles(symbol, interval, limit)
             }
         }?;
         Ok(if interval == Interval::Year {
@@ -143,7 +143,9 @@ impl Registry {
             let result = match exchange {
                 ExchangeId::Binance => self.binance.quotes(&rows),
                 ExchangeId::Okx => self.okx.quotes(&rows),
-                ExchangeId::UsStock | ExchangeId::CnStock => self.eastmoney.quotes(&rows),
+                ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index => {
+                    self.eastmoney.quotes(&rows)
+                }
             };
             match result {
                 Ok(quotes) => out.quotes.extend(quotes),

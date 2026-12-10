@@ -19,6 +19,7 @@ pub const SCENES: &[Scene] = &[
     ("watchlist-reorder", watchlist_reorder),
     ("watchlist-zh", watchlist_zh),
     ("watchlist-stocks", watchlist_stocks),
+    ("watchlist-indices", watchlist_indices),
     ("markets", markets),
     ("markets-loading", markets_loading),
     ("markets-error", markets_error),
@@ -77,25 +78,25 @@ fn watchlist_zh(s: &mut State) {
 /// same rows' own names under them.
 fn fill_stocks(s: &mut State) {
     s.seed_quote(
-        Watched::stock(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
         "352.270",
         0.84,
         NOW,
     );
     s.seed_quote(
-        Watched::stock(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
+        Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
         "10.27",
         -0.48,
         NOW,
     );
     s.seed_quote(
-        Watched::stock(ExchangeId::UsStock, "105.NVDA", "NVDA", "英伟达"),
+        Watched::listed(ExchangeId::UsStock, "105.NVDA", "NVDA", "英伟达"),
         "132.820",
         2.31,
         NOW,
     );
     s.seed_quote(
-        Watched::stock(ExchangeId::CnStock, "0.300750", "300750", "宁德时代"),
+        Watched::listed(ExchangeId::CnStock, "0.300750", "300750", "宁德时代"),
         "202.12",
         1.17,
         NOW,
@@ -107,6 +108,47 @@ fn watchlist_stocks(s: &mut State) {
     s.scene_state();
     fill(s);
     fill_stocks(s);
+}
+
+/// The third listed source on its own: an index row leads with its name and keeps its code
+/// underneath, which is the opposite of a share's row.
+fn fill_indices(s: &mut State) {
+    s.seed_quote(
+        Watched::listed(ExchangeId::Index, "1.000001", "000001", "上证指数"),
+        "3652.71",
+        0.49,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
+        "10.27",
+        -0.48,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::listed(ExchangeId::Index, "1.000300", "000300", "沪深300"),
+        "4016.95",
+        0.53,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::listed(ExchangeId::Index, "100.NDX100", "NDX100", "纳斯达克100"),
+        "26852.44",
+        0.60,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::listed(ExchangeId::Index, "100.SPX", "SPX", "标普500"),
+        "7258.07",
+        0.01,
+        NOW,
+    );
+}
+
+fn watchlist_indices(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill_indices(s);
 }
 
 fn fill(s: &mut State) {
@@ -279,7 +321,7 @@ fn chart_stocks(s: &mut State) {
     fill(s);
     fill_stocks(s);
     s.seed_chart(
-        Watched::stock(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
         Interval::Day,
         chart_candles(352.27),
     );
@@ -358,7 +400,7 @@ fn search_empty(s: &mut State) {
     s.search_phase = SearchPhase::Ready;
 }
 
-/// One query across all four sources, so the grouping and each group's own row shape show.
+/// One query across every source, so the grouping and each group's own row shape show.
 fn search_stocks(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
@@ -386,6 +428,13 @@ fn search_stocks(s: &mut State) {
             base: "600004".into(),
             quote: "CNY".into(),
             name: "白云机场".into(),
+        },
+        SearchHit {
+            exchange: ExchangeId::Index,
+            symbol: "0.399006".into(),
+            base: "399006".into(),
+            quote: "PTS".into(),
+            name: "创业板指".into(),
         },
     ];
 }

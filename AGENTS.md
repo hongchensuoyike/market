@@ -3,9 +3,9 @@
 A personal, read-only market viewer built with Rune (Rust GPU UI). It is a 390 × 844
 phone-shaped column on desktop, a full screen on a phone, and a fixed-width column on a tablet.
 Three tabs: Watchlist, Markets and Settings. Crypto pairs come from the public Binance/OKX spot
-endpoints; US-listed shares and Chinese A-shares come from Eastmoney's public quote endpoints;
-CoinGecko's public market-cap page supplies the markets tab's order and nothing else. No
-accounts, API keys, trading or secrets.
+endpoints; US-listed shares, Chinese A-shares and share indices come from Eastmoney's public
+quote endpoints; CoinGecko's public market-cap page supplies the markets tab's order and nothing
+else. No accounts, API keys, trading or secrets.
 
 The framework is the sibling checkout `../rune` (upstream `dev`). Treat its source and examples
 as the documentation for this app; do not edit the Rune checkout for app work. `README.md` says
@@ -126,7 +126,13 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   ticker, no reconstructed id, no English name the source does not have. Its K-lines are
   unadjusted (`fqt=0`): forward adjustment walks long dividend histories below zero. A-share
   volume arrives in lots, so the adapter shifts it to shares before it becomes a candle; US
-  volume is already shares. The markets tab and its CoinGecko ranking stay Binance-only.
+  volume is already shares. The lot unit follows the instrument's own secid prefix (`1.`/`0.`
+  are lots, `105.`–`107.`, `100.`, `251.` are shares), not the source it came from. An index is
+  the same kind of row with its halves swapped — its name is the title and its code the line
+  under it, since nobody knows an index by `000300` — and its quote half is `PTS`, not a
+  currency. Search keeps a result only in the class the source asked for (`AStock` /
+  `UsStock` for a share market, `Index` / `UniversalIndex` / `NDI` for indices). The markets tab
+  and its CoinGecko ranking stay Binance-only.
 - A row's logo is bundled art keyed by the row's badge (`Watched::badge`: the base ticker for
   a pair, the source's name for a share) through `assets/coin-icons`, `build.rs` and
   `src/coins.rs`: no image URL, no asset path read at run time, no network. A badge without art

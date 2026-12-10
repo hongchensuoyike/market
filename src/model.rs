@@ -14,14 +14,17 @@ pub enum ExchangeId {
     UsStock,
     /// Shanghai, Shenzhen and Beijing listed shares, quoted by Eastmoney.
     CnStock,
+    /// Share and equity indices from the same portal: the A-share indices and the US ones.
+    Index,
 }
 
 impl ExchangeId {
-    pub const ALL: [ExchangeId; 4] = [
+    pub const ALL: [ExchangeId; 5] = [
         ExchangeId::Binance,
         ExchangeId::Okx,
         ExchangeId::UsStock,
         ExchangeId::CnStock,
+        ExchangeId::Index,
     ];
 
     pub fn id(self) -> &'static str {
@@ -30,6 +33,7 @@ impl ExchangeId {
             ExchangeId::Okx => "okx",
             ExchangeId::UsStock => "us_stock",
             ExchangeId::CnStock => "cn_stock",
+            ExchangeId::Index => "index",
         }
     }
 
@@ -39,6 +43,7 @@ impl ExchangeId {
             ExchangeId::Okx => crate::t!("exchange.okx"),
             ExchangeId::UsStock => crate::t!("exchange.us_stock"),
             ExchangeId::CnStock => crate::t!("exchange.cn_stock"),
+            ExchangeId::Index => crate::t!("exchange.index"),
         }
     }
 
@@ -47,12 +52,18 @@ impl ExchangeId {
         matches!(self, ExchangeId::UsStock | ExchangeId::CnStock)
     }
 
-    /// The currency a share trades in, which fills the row's quote half. Only meaningful for
-    /// the stock sources; a pair carries its own quote asset.
-    pub fn stock_currency(self) -> &'static str {
+    pub fn is_index(self) -> bool {
+        self == ExchangeId::Index
+    }
+
+    /// What a listed row's quote half says: the currency a share trades in, or the point unit
+    /// an index is counted in (an index has no currency). A pair carries its own quote asset.
+    pub fn quote_unit(self) -> &'static str {
         match self {
             ExchangeId::CnStock => "CNY",
-            _ => "USD",
+            ExchangeId::UsStock => "USD",
+            ExchangeId::Index => "PTS",
+            _ => "USDT",
         }
     }
 }
@@ -99,9 +110,10 @@ impl Watched {
         }
     }
 
-    /// A listed share: `symbol` is the source's own instrument id (`105.AAPL`, `1.600000`),
-    /// `code` the ticker it is listed under, and the quote half is the currency it trades in.
-    pub fn stock(
+    /// A listed instrument: `symbol` is the source's own id (`105.AAPL`, `1.600000`, `100.NDX`),
+    /// `code` the ticker or index code it is quoted under, and the quote half is that source's
+    /// unit — a currency for a share, points for an index.
+    pub fn listed(
         exchange: ExchangeId,
         symbol: impl Into<String>,
         code: impl Into<String>,
@@ -111,7 +123,7 @@ impl Watched {
             exchange,
             symbol: symbol.into(),
             base: code.into().to_ascii_uppercase(),
-            quote: exchange.stock_currency().to_string(),
+            quote: exchange.quote_unit().to_string(),
             name: name.into(),
         }
     }
@@ -120,8 +132,12 @@ impl Watched {
         Pair::new(self.base.clone(), self.quote.clone())
     }
 
-    /// The row's own line: a pair's two tickers, or a share's ticker.
+    /// The row's own line: a pair's two tickers, a share's ticker, or an index's name — an
+    /// index is the one instrument whose name is the thing people know, and its code is not.
     pub fn title(&self) -> String {
+        if self.exchange.is_index() && !self.name.is_empty() {
+            return self.name.clone();
+        }
         if self.exchange.is_stock() {
             self.base.clone()
         } else {
@@ -129,9 +145,12 @@ impl Watched {
         }
     }
 
-    /// The line under the title: the instrument's name when its source gave one, otherwise
-    /// the source itself.
+    /// The line under the title: the instrument's name when its source gave one, the index's
+    /// own code beneath its name, otherwise the source itself.
     pub fn subtitle(&self) -> String {
+        if self.exchange.is_index() {
+            return self.base.clone();
+        }
         if self.name.is_empty() {
             self.exchange.name().to_string()
         } else {

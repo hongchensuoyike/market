@@ -346,6 +346,7 @@ fn exchange_key(exchange: ExchangeId) -> &'static str {
         ExchangeId::Okx => "settings/okx",
         ExchangeId::UsStock => "settings/us-stock",
         ExchangeId::CnStock => "settings/cn-stock",
+        ExchangeId::Index => "settings/index",
     }
 }
 

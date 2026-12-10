@@ -84,6 +84,7 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("exchange.okx", ["OKX", "OKX"]),
     ("exchange.us_stock", ["US stocks", "美股"]),
     ("exchange.cn_stock", ["A-shares", "A股"]),
+    ("exchange.index", ["Indices", "指数"]),
 ];
 
 const fn eq(a: &str, b: &str) -> bool {
