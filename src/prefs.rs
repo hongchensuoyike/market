@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::model::{ExchangeId, Quote, Watched};
 use crate::store;
 
+/// The appearance choice. Serialized as `"system"` / `"light"` / `"dark"`: the Android
+/// activity reads this one field back out of `prefs.json` to tint the system bar icons
+/// (`android/src/dev/market/MarketActivity.kt`), so a rename or a new value has to update both.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Appearance {

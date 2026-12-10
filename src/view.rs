@@ -59,21 +59,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(ui::titlebar(&t))
             .child(phone)
     } else {
-        // A phone runs edge to edge: the window includes the status bar, and the page fills it.
-        // Each page carries the phone-top setting inside its own scroll (see `ui::body`), so a
-        // list slides under the clock instead of being clipped by a dead safe-area strip. The
-        // bottom still clears the gesture bar, and the soft keyboard.
-        let [_, right, bottom, left] = cx.safe_area();
-        let bottom = bottom.max(cx.keyboard_inset());
+        // A phone runs edge to edge: the window includes the status and navigation bars, and the
+        // page fills all of it. The platform safe area is never applied — the phone-top setting
+        // and the bottom-bar height/content offset are the only placement controls, so what the
+        // layout sliders say is exactly what the screen does. Pages carry the top inset inside
+        // their own scroll (see `ui::body`), so a list slides under the clock.
         col()
             .key("frame")
             .w_full()
             .h_full()
             .fill(t.bg)
-            .pr(right)
-            .pb(bottom)
-            .pl(left)
-            .child(phone.w_full().grow(1.0).min_h(0.0))
+            .child(phone.w_full().h_full())
     }
 }
 

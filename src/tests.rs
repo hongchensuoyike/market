@@ -861,6 +861,34 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
 }
 
 #[test]
+fn mobile_ignores_the_platform_safe_area_on_every_edge() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.mobile = true;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 844.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.set_safe_area([30.0, 0.0, 34.0, 0.0]);
+    rt.frame(0.0);
+    rt.settle_all();
+    assert_eq!(
+        rt.presented("frame").unwrap().0[1],
+        0.0,
+        "the page starts at the window top, not below the status bar"
+    );
+    let [_, menu_y, _, menu_h] = rt.presented("menu").unwrap().0;
+    assert_eq!(
+        menu_y + menu_h,
+        844.0,
+        "the bottom bar sits flush with the window's bottom edge"
+    );
+}
+
+#[test]
 fn mobile_content_starts_at_the_phone_top_setting_and_scrolls_under_the_status_band() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();

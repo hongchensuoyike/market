@@ -63,7 +63,7 @@ src/store.rs     data dir and atomic write
 src/i18n.rs      two-column catalog; t!/tf! check keys in const
 src/coins.rs     ticker -> bundled logo bytes, ImageCache decode, monogram fallback
 src/scenes/      deterministic offline fixtures
-android/         AndroidManifest + launcher res; the Kotlin host comes from ../rune
+android/         AndroidManifest, launcher res, MarketActivity; the Kotlin host comes from ../rune
 build.rs         scans assets/coin-icons into the bundled icon table
 assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 ```
@@ -89,8 +89,9 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
 - A phone draws edge to edge under the status bar. `prefs.phone_top_pad` is an absolute inset
   from the window top (20-200 pt, default 50), carried inside each page's scroll as its first
   padding with a scroll edge fade, so rows slide under the clock; never add the platform
-  safe-area top on top of it. The bottom still clears the gesture bar and the soft keyboard.
-  A page with a fixed header (search) takes the inset on the page itself.
+  safe area on any edge. The bottom bar sits flush with the bottom edge and is placed by
+  `bottom_bar_h` / `bottom_content_y` alone. A page with a fixed header (search) takes the
+  inset on the page itself.
 - The markets tab has no page header either. Its bottom-bar slot is the page's one action,
   and only its glyph changes: a magnifier while the list stands at its first row (search), an
   arrow once it is scrolled off it (back to top). The caption stays the tab's own name and the
@@ -209,6 +210,9 @@ What makes a lookup fast:
 - The locale is a process-wide atomic (`i18n::set_locale`), not thread-local: a test that asserts
   copy can race with another test switching it. Pin the locale right before the frame that reads
   the text.
+- The Android activity reads exactly one preference back out of `prefs.json`: `appearance`
+  (`system` / `light` / `dark`), to tint the system bar icons. Renaming that field or its values
+  means updating `android/src/dev/market/MarketActivity.kt` in the same change.
 
 ## Layout
 

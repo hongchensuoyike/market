@@ -390,7 +390,7 @@ if ($abi -eq 'x86_64') {
         Step "starting emulator $avdName"
         $emuProc = Start-Process -FilePath $emulator -ArgumentList @('-avd', $avdName, '-gpu', 'auto', '-no-boot-anim') -PassThru
         Say "emulator pid $($emuProc.Id); the first boot can take a few minutes"
-        $serial = Wait-ForBoot $emuProc
+        $serial = Wait-For-Boot $emuProc
         & $adb -s $serial shell input keyevent 82 2>$null | Out-Null
         & $adb -s $serial shell wm dismiss-keyguard 2>$null | Out-Null
         Say "emulator ready: $serial"
