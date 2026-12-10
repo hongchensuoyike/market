@@ -30,6 +30,21 @@ cargo test --offline live_apis_answer -- --ignored --nocapture   # 真实接口�
 
 无窗口截图默认按 390 × 876 渲染：上面 32pt 是桌面标题栏，下面是 390 × 844 的内容区（窗口能拉高，截图尺寸不变）。平板和桌面一样保持 390pt 宽的一条，只有高度跟着屏幕。
 
+### Windows 打包
+
+Windows 上运行 `scripts\build-windows.cmd`：release 构建后把 `market.exe` 复制到 `dist\`。
+
+```sh
+scripts\build-windows.cmd              # release 构建，产物在 dist\market.exe
+scripts\build-windows.cmd -Debug       # debug 构建
+scripts\build-windows.cmd -Run         # 构建完直接打开
+scripts\build-windows.cmd -Online      # 允许 cargo 联网（默认 --offline）
+scripts\build-windows.cmd -OutDir DIR  # 复制到别的目录
+```
+
+构建前会先关掉正在运行的 `market.exe`（否则链接器换不掉被占用的文件）。币种图标、应用图标和窗口图标
+都编在 exe 里，`dist\market.exe` 一个文件就能单独拷走运行；偏好和缓存仍在 `%APPDATA%\market\data`。
+
 ### Android 模拟器
 
 Windows 上运行 `scripts\android-emulator.cmd`：它会启动（或复用）`market-avd` 模拟器、构建 APK、安装并打开 App。
@@ -90,7 +105,7 @@ src/scenes/         无网络截图场景
 assets/coin-icons/  内置币种图标（<ticker>.svg|png）与来源说明
 assets/app-icon/    应用图标母版（app-icon.svg）、各尺寸 PNG、Windows .ico
 android/            AndroidManifest、自适应启动图标（Kotlin 宿主来自 ../rune）
-scripts/            启动、刷新 Rune、抓取图标、Android 构建等平台脚本
+scripts/            启动、Windows 打包、刷新 Rune、抓取图标、Android 构建等平台脚本
 ```
 
 ## 已知取舍
