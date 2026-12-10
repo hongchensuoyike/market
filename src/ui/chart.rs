@@ -23,12 +23,11 @@ const VOL_GAP: f32 = 8.0;
 const BODY_H: f32 = 320.0;
 const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
 
-/// The price box a pointer row puts beside the hovered candle: its height, the width it needs
-/// before a candle is too close to an edge to keep the box on that side, and the gap between
-/// the candle and the box.
+/// The price box a pointer row puts on the plot's edge: its height, the width it needs before
+/// a candle is too close to that edge to keep the box on that side, and the edge margin.
 const READOUT_H: f32 = 20.0;
 const READOUT_W: f32 = 92.0;
-const READOUT_GAP: f32 = 10.0;
+const READOUT_INSET: f32 = 6.0;
 
 /// The date under the plot: a fixed box kept centred on the pointed candle's vertical line, so
 /// the text can be placed without measuring it.
@@ -433,10 +432,10 @@ fn band_at(y: f32) -> Option<u8> {
     (y < PLOT_H).then(|| (y / PLOT_H * 4.0).floor().clamp(0.0, 3.0) as u8)
 }
 
-/// The price readout over the candles: the pointed row's price in a box beside the hovered
-/// candle, joined to it by a short dashed leader. Which field the price is reads from the
-/// leader's height, so the box carries no name. It hugs the candle and flips to its other side
-/// when the plot runs out before the box does.
+/// The price readout over the candles: the pointed row's price in a box on the plot's edge,
+/// clear of the candles in the middle, joined to the pointed candle by a dashed leader. Which
+/// field the price is reads from the leader's height, so the box carries no name. A candle too
+/// close to the right edge puts the box on the left instead.
 fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band: u8) -> El {
     let raw = match band {
         0 => candle.high.as_str(),
@@ -455,20 +454,12 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
     } else {
         (index as f32 + 0.5) / n as f32 * width
     };
-    // Right of the candle is the default; a candle near the right edge takes the box on its
-    // left, and a candle with little room on either side takes the roomier one.
-    let room_right = width - centre - READOUT_GAP;
-    let room_left = centre - READOUT_GAP;
-    let right = if room_right >= READOUT_W {
-        true
-    } else if room_left >= READOUT_W {
-        false
-    } else {
-        room_right >= room_left
-    };
+    // The box sits on the plot's edge, away from the candles in the middle: right unless the
+    // pointed candle is too close to that edge for the box to fit.
+    let right = centre + READOUT_INSET + READOUT_W <= width;
     let line_color = t.muted.alpha(0.7);
 
-    // The leader is only as long as the gap: the box hugs the candle instead of the plot edge.
+    // The leader runs from the pointed candle out to the edge the box occupies.
     let line = canvas_with(move |size, _scale| {
         let w = size[0];
         let cx = if n == 0 {
@@ -476,15 +467,15 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
         } else {
             (index as f32 + 0.5) / n as f32 * w
         };
-        let from_x = if right { cx } else { cx - READOUT_GAP };
-        let to_x = if right { cx + READOUT_GAP } else { cx };
+        let from_x = if right { cx } else { 0.0 };
+        let to_x = if right { w } else { cx };
         Shape::new().stroke_styled(
             [[from_x, y], [to_x, y]],
             false,
             1.0,
             StrokeStyle::new()
                 .with_cap(LineCap::Butt)
-                .with_dash_array([2.0, 2.0]),
+                .with_dash_array([3.0, 3.0]),
             line_color,
         )
     })
@@ -498,20 +489,17 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
     let mut tag = row()
         .key("chart/readout")
         .h(READOUT_H)
-        .max_w((if right { room_right } else { room_left }).max(48.0))
+        .max_w((width - READOUT_INSET * 2.0).max(48.0))
         .px(6.0)
         .radius(6.0)
-        // Frosted, not solid: the box sits among the candles, so they keep showing through.
-        .fill(t.surface.alpha(0.5))
-        .backdrop_blur(10.0)
+        .fill(t.surface)
         .border(1.0, t.line_strong)
-        .shadow(1.0, 4.0, t.shadow)
+        .shadow(2.0, 6.0, t.shadow)
         .center_y();
-    // Pin the edge that touches the candle, so the box stays close whatever its width.
     tag = if right {
-        tag.pin(Some(centre + READOUT_GAP), Some(top), None, None)
+        tag.pin(None, Some(top), Some(READOUT_INSET), None)
     } else {
-        tag.pin(None, Some(top), Some(width - centre + READOUT_GAP), None)
+        tag.pin(Some(READOUT_INSET), Some(top), None, None)
     };
     let value = text(format_price(raw))
         .key("chart/readout/value")

@@ -1687,17 +1687,18 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
         element_text(&rt, "chart/date/value").as_deref(),
         Some(date.as_str())
     );
-    // Halfway across the plot leaves room on the right: the box hugs the candle's column
-    // rather than the plot's edge, and the date sits centred under the same column.
+    // Halfway across the plot leaves room on the right: the box sits on the plot's right
+    // edge, away from the candles, and the date sits centred under the pointed column.
     let centre = (30.0 + 0.5) / 60.0 * pw;
     let [bx, by, bw, bh] = rt.presented("chart/readout").unwrap().0;
     assert!(
-        (bx - (px + centre + 10.0)).abs() < 0.6,
-        "the box hugs the candle's right side: {bx} vs {}",
-        px + centre + 10.0
+        (bx + bw - (px + pw - 6.0)).abs() < 0.6,
+        "the box sits on the plot's right edge: {} vs {}",
+        bx + bw,
+        px + pw - 6.0
     );
-    assert!(bx + bw <= px + pw + 0.5, "and stays inside the plot");
-    assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "and inside the plot");
+    assert!(bx > px + centre, "clear of the candles in the middle");
+    assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "inside the plot");
     let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
     assert!(
         (dx + dw * 0.5 - (px + centre)).abs() < 0.6,
@@ -1710,16 +1711,14 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
     hover_plot(&mut rt, px + pw - 1.0, mid);
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
     assert_header_reads(&rt, 59);
-    // No room past the newest candle: the box flips to its left, still tight against it.
-    let newest = (59.0 + 0.5) / 60.0 * pw;
+    // No room past the newest candle: the box flips to the plot's left edge.
     let [bx, by, bw, bh] = rt.presented("chart/readout").unwrap().0;
     assert!(
-        (bx + bw - (px + newest - 10.0)).abs() < 0.6,
-        "the box hugs the candle's left side: {} vs {}",
-        bx + bw,
-        px + newest - 10.0
+        (bx - (px + 6.0)).abs() < 0.6,
+        "the box flips to the left edge: {bx} vs {}",
+        px + 6.0
     );
-    assert!(bx >= px - 0.5, "and stays inside the plot");
+    assert!(bx + bw < px + pw, "and stays inside the plot");
     assert!(by >= py - 0.5 && by + bh <= py + ph + 0.5, "inside the plot");
     // At the far right the date may lean a little into the panel's padding, never past it.
     let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
@@ -1825,7 +1824,7 @@ fn the_volume_histogram_sits_under_the_candles_and_reads_the_same_column() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let [px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
+    let [_, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
     let [vx, vy, vw, vh] = rt.presented("chart/volume/plot").unwrap().0;
     assert!((vw - pw).abs() < 0.5, "the histogram shares the candle width");
     assert!(vy >= py + ph, "the histogram sits under the candles");
