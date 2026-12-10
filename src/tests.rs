@@ -946,7 +946,7 @@ fn mobile_content_starts_at_the_phone_top_setting_and_scrolls_under_the_status_b
     let top_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
     assert_eq!(
         top_y,
-        crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + crate::theme::metrics::PAGE_PAD_Y,
+        crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + crate::theme::metrics::PAD,
         "content starts at the phone-top setting plus the page inset"
     );
 
@@ -1091,6 +1091,15 @@ fn a_phone_search_page_keeps_the_field_under_the_status_band() {
     state.scene_state();
     state.mobile = true;
     state.screen = crate::app::Screen::Search;
+    state.query = rune::TextEdit::new("BTC");
+    state.search_phase = crate::app::SearchPhase::Ready;
+    state.hits = vec![crate::model::SearchHit {
+        exchange: ExchangeId::Binance,
+        symbol: "BTCUSDT".into(),
+        base: "BTC".into(),
+        quote: "USDT".into(),
+        name: String::new(),
+    }];
     let mut rt = rune::Runtime::new(
         state,
         crate::view::view,
@@ -1101,12 +1110,20 @@ fn a_phone_search_page_keeps_the_field_under_the_status_band() {
     rt.frame(0.0);
     rt.settle_all();
 
-    // The field is the page's fixed header, so the phone-top setting is the page's own
-    // padding: 50 pt plus the 7 pt that centres the 42 pt field in its 56 pt row.
+    // The field is the page's fixed header: the phone-top setting plus the same page inset
+    // every page keeps.
     let y = rt.presented("search/input").unwrap().0[1];
     assert!(
-        (y - (crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + 7.0)).abs() < 1.0,
+        (y - (crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + crate::theme::metrics::PAD)).abs() < 1.0,
         "the field starts under the phone-top band: {y}"
+    );
+
+    // The results begin one unit below the field: the header's bottom inset alone.
+    let field_bottom = y + rt.presented("search/input").unwrap().0[3];
+    let body_y = rt.presented("search/body").unwrap().0[1];
+    assert!(
+        (body_y - field_bottom - crate::theme::metrics::PAD).abs() < 1.0,
+        "the results start 12 pt under the field: {body_y} vs {field_bottom}"
     );
     let [_, menu_y, _, menu_h] = rt.presented("menu").unwrap().0;
     assert_eq!(menu_y + menu_h, 844.0, "the bar is flush with the bottom edge");

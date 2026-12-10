@@ -41,13 +41,13 @@ pub fn divider(t: &AppTheme) -> El {
 /// A scrollable body. The padding lives on the content column because a scroll viewport's own
 /// padding is not part of the measured range.
 ///
-/// `pad_y` is the vertical page padding; the horizontal inset and the gap between blocks are
-/// always `metrics::PAD`. A phone draws edge to edge under the status bar: the content starts
-/// at the phone-top setting (an absolute distance from the window top, not the platform safe
-/// area) and the viewport fades what scrolls through that band, so the list slides under the
-/// clock instead of being clipped below a dead strip. Desktop windows own their titlebar band
-/// and keep the plain padding.
-pub fn body(s: &State, pad_y: f32, children: impl IntoIterator<Item = El>) -> El {
+/// Every page keeps `metrics::PAD` on all four sides, plus the phone-top setting above a
+/// phone. A phone draws edge to edge under the status bar: the content starts at that setting
+/// (an absolute distance from the window top, not the platform safe area) and the viewport
+/// fades what scrolls through that band, so the list slides under the clock instead of being
+/// clipped below a dead strip. Desktop windows own their titlebar band and keep the plain
+/// padding.
+pub fn body(s: &State, children: impl IntoIterator<Item = El>) -> El {
     let inset = if s.mobile { s.phone_top_inset() } else { 0.0 };
     let viewport = col()
         .key("body")
@@ -61,8 +61,8 @@ pub fn body(s: &State, pad_y: f32, children: impl IntoIterator<Item = El>) -> El
                 .w_full()
                 .gap(metrics::PAD)
                 .px(metrics::PAD)
-                .pt(pad_y + inset)
-                .pb(pad_y + 8.0)
+                .pt(metrics::PAD + inset)
+                .pb(metrics::PAD + 8.0)
                 .children(children),
         );
     if s.mobile {

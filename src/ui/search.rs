@@ -25,12 +25,14 @@ pub fn page(s: &State, t: &AppTheme) -> El {
     }
 
     // The field is the page's whole header: leaving search is a tab press, as from any page.
+    // The field keeps the page inset on its own top and bottom, so the header is exactly
+    // one spacing unit tall around it.
     let top = row()
         .key("search/top")
         .w_full()
-        .h(56.0)
         .px(metrics::PAD)
-        .center_y()
+        .pt(metrics::PAD)
+        .pb(metrics::PAD)
         .fill(t.bg)
         .child(
             field
@@ -137,10 +139,12 @@ fn results(s: &State, t: &AppTheme) -> El {
         .scroll(Default::default())
         .child(
             col()
+                // No top padding: the header's own bottom inset already places the first
+                // result one unit under the field.
                 .key("search/body/content")
                 .w_full()
                 .gap(metrics::PAD)
-                .padding(metrics::PAD)
+                .px(metrics::PAD)
                 .pb(metrics::PAD + 8.0)
                 .children(items),
         )
