@@ -26,7 +26,7 @@ migration is worth the churn.
 | T1 | Clear-confirm dialog -> `Dialog` | **Do** | Focus trap, scrim, Escape, close, focus restore for free |
 | T2 | Desktop titlebar -> `WindowTitlebar` | **Do** | Window drag, double-click zoom, right-click window menu, chrome insets |
 | T3 | Search hit row -> `ListRow` | **Done** | Less row code, stable key supported; scene pixel-identical |
-| T4 | Cards/dividers -> `Card` / `Divider` | Optional | Low risk, low payoff; frame the generated key |
+| T4 | Cards/dividers -> `Card` / `Divider` | **Done (divider)** | Divider is a keyed 1 pt separator; the kit card would paint an accent rule |
 | T5 | Loading / error -> `Spinner` / `Callout` | Skip | Current text is clear; avoids extra animation frames |
 | T6 | Buttons -> `Button` / `IconButton` | Skip | Generated keys break tests/tree/a11y; bespoke geometry and skins |
 | T7 | Chart intervals -> `SegmentedControl` | Skip | Loses `chart/interval/*` keys and the current tab look |
@@ -148,9 +148,12 @@ passes.
 **Target:** `rune_kit::Card` and `rune_kit::Divider`, wrapped in a keyed element because both
 generate their own keys.
 
-**Decision:** defer. The wrappers are 10 lines and the current card layout (12 pt padding,
-1 pt border) matches the app's spacing unit. Migrating only helps if the kit's card gains
-header/action/footer semantics the app needs.
+**Decision:** the divider moved, the card did not. `rune_kit::Divider` is a 1 pt line
+(`divider_thickness()`) with `role="separator"`, and `ui::divider` only overrides its fill to the
+card's `line` token instead of `border_base`; the settings snapshots are pixel-identical in both
+themes. `rune_kit::Card` is not this card: it paints a 2 pt accent rule down the left edge and
+pads 10/8/12, so migrating would redesign every settings card away from the 12 pt unit and its
+1 pt border. Revisit only if the kit card gains a plain, keyed surface variant.
 
 ## Explicitly not migrating
 

@@ -24,6 +24,9 @@ pub fn section(t: &AppTheme, label: impl Into<String>) -> El {
         .text_case(TextCase::Uppercase)
 }
 
+/// The app's card: one spacing unit of padding, one unit between its blocks, a 1 pt border.
+/// The kit's `Card` is not this: it paints a 2 pt accent rule down the left edge and pads
+/// 10/8/12, so it stays for titled surfaces, not for these cards.
 pub fn card(t: &AppTheme) -> El {
     col()
         .w_full()
@@ -34,8 +37,12 @@ pub fn card(t: &AppTheme) -> El {
         .border(1.0, t.line)
 }
 
+/// A separator in the app's hairline colour. The kit divider says it is one to assistive
+/// technology; the fill is the card's own line colour rather than the stronger border token.
 pub fn divider(t: &AppTheme) -> El {
-    el().w_full().h(1.0).fill(t.line)
+    rune_kit::Divider::horizontal()
+        .build(&crate::theme::kit(t.dark))
+        .fill(t.line)
 }
 
 /// A scrollable body. The padding lives on the content column because a scroll viewport's own
