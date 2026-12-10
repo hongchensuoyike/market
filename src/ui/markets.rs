@@ -19,7 +19,7 @@ pub fn markets(s: &State, t: &AppTheme) -> El {
             _ => centered(t, crate::t!("feed.loading")),
         }
     } else {
-        ui::body(vec![list(s, t)])
+        ui::body(s, vec![list(s, t)])
     };
 
     let foot = ui::feed_footer(t, "markets", s.markets_feed_error());

@@ -94,7 +94,7 @@ pub fn page(s: &State, t: &AppTheme) -> El {
         }
     };
 
-    col()
+    let page = col()
         .key("search/page")
         .w_full()
         .h_full()
@@ -102,7 +102,14 @@ pub fn page(s: &State, t: &AppTheme) -> El {
         .on_escape(|s: &mut State, _| s.close_search())
         .child(top)
         .child(body)
-        .child(ui::bottom_nav(s, t))
+        .child(ui::bottom_nav(s, t));
+    // The search field is a fixed header, so this page holds the status band itself (the
+    // absolute phone-top setting) instead of letting results scroll under it.
+    if s.mobile {
+        page.pt(s.phone_top_inset())
+    } else {
+        page
+    }
 }
 
 fn centered(t: &AppTheme, label: &'static str) -> El {

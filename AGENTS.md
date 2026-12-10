@@ -86,6 +86,11 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   its bottom-bar slot is the page's own gesture once the tab is already on screen: the list
   returns to its first row and the feed refreshes now, like the markets slot's back-to-top.
   From another tab the same press only switches.
+- A phone draws edge to edge under the status bar. `prefs.phone_top_pad` is an absolute inset
+  from the window top (20-200 pt, default 50), carried inside each page's scroll as its first
+  padding with a scroll edge fade, so rows slide under the clock; never add the platform
+  safe-area top on top of it. The bottom still clears the gesture bar and the soft keyboard.
+  A page with a fixed header (search) takes the inset on the page itself.
 - The markets tab has no page header either. Its bottom-bar slot is the page's one action,
   and only its glyph changes: a magnifier while the list stands at its first row (search), an
   arrow once it is scrolled off it (back to top). The caption stays the tab's own name and the

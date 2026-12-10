@@ -59,20 +59,21 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .child(ui::titlebar(&t))
             .child(phone)
     } else {
-        let [top, right, bottom, left] = cx.safe_area();
-        let top = top + s.phone_top_inset();
+        // A phone runs edge to edge: the window includes the status bar, and the page fills it.
+        // Each page carries the phone-top setting inside its own scroll (see `ui::body`), so a
+        // list slides under the clock instead of being clipped by a dead safe-area strip. The
+        // bottom still clears the gesture bar, and the soft keyboard.
+        let [_, right, bottom, left] = cx.safe_area();
         let bottom = bottom.max(cx.keyboard_inset());
-        let height = (cx.window_size().1 - top - bottom).max(0.0);
         col()
             .key("frame")
             .w_full()
             .h_full()
             .fill(t.bg)
-            .pt(top)
             .pr(right)
             .pb(bottom)
             .pl(left)
-            .child(phone.w_full().h(height))
+            .child(phone.w_full().grow(1.0).min_h(0.0))
     }
 }
 

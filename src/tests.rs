@@ -861,6 +861,53 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
 }
 
 #[test]
+fn mobile_content_starts_at_the_phone_top_setting_and_scrolls_under_the_status_band() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.mobile = true;
+    for i in 0..40 {
+        state.seed_quote(
+            Watched::new(
+                ExchangeId::Binance,
+                format!("C{i}USDT"),
+                format!("C{i}"),
+                "USDT",
+            ),
+            "1.23",
+            1.5,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 844.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.set_safe_area([30.0, 0.0, 0.0, 0.0]);
+    rt.frame(0.0);
+    rt.settle_all();
+    let top_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
+    assert_eq!(
+        top_y,
+        crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + crate::theme::metrics::PAD,
+        "content starts at the phone-top setting plus the page inset"
+    );
+
+    rt.wheel(195.0, 400.0, -200.0);
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    let scrolled_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
+    assert!(
+        scrolled_y < 30.0,
+        "rows scroll into the status band instead of stopping below it: {scrolled_y}"
+    );
+}
+
+#[test]
 fn phone_layout_controls_only_appear_without_a_titlebar() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
@@ -887,8 +934,35 @@ fn phone_layout_controls_only_appear_without_a_titlebar() {
     rt.frame(0.0);
     rt.settle_all();
     assert!(rt.find("settings/layout/phone-top/slider").is_some());
-    let [_, body_y, _, _] = rt.presented("body").unwrap().0;
-    assert_eq!(body_y, 40.0, "the phone inset moves the whole column down");
+    // The status band belongs to the scroll: the viewport reaches the window top, and the
+    // setting moves the content inside it rather than padding the whole column.
+    assert_eq!(
+        rt.presented("body").unwrap().0[1],
+        0.0,
+        "the list viewport starts at the window top"
+    );
+    let first_card = rt.presented("settings/language-card").unwrap().0[1];
+    assert!(
+        first_card > 40.0,
+        "the phone-top setting insets the content, got {first_card}"
+    );
+
+    rt.update(|s: &mut crate::app::State, _| s.set_phone_top_pad(140));
+    rt.frame(0.0);
+    rt.settle_all();
+    let moved = rt.presented("settings/language-card").unwrap().0[1];
+    assert_eq!(moved - first_card, 100.0, "the setting is an absolute inset");
+
+    // The platform safe area no longer owns the top: a 30 pt status bar does not push the
+    // viewport (and clipping its content) down.
+    rt.set_safe_area([30.0, 0.0, 0.0, 0.0]);
+    rt.frame(0.0);
+    rt.settle_all();
+    assert_eq!(
+        rt.presented("body").unwrap().0[1],
+        0.0,
+        "the status bar inset stays inside the scroll"
+    );
 }
 
 #[test]

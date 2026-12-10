@@ -152,7 +152,7 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
                 .color(t.danger),
         );
 
-    let body = ui::body(vec![
+    let body = ui::body(s, vec![
         ui::section(t, crate::t!("settings.language")),
         language,
         ui::section(t, crate::t!("settings.appearance")),

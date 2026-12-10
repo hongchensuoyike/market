@@ -80,9 +80,13 @@ pub const BOTTOM_CONTENT_Y_MIN: i32 = -16;
 pub const BOTTOM_CONTENT_Y_MAX: i32 = 16;
 /// Extra space below the phone's safe area and above the page content. Desktop windows
 /// own their titlebar band instead, so this only applies where the app runs full screen.
-pub const PHONE_TOP_PAD_MIN: i32 = 0;
-pub const PHONE_TOP_PAD_MAX: i32 = 120;
-pub const DEFAULT_PHONE_TOP_PAD: i32 = 0;
+/// Space above the phone content, in points, measured from the window's top edge — not from
+/// the platform's safe area. A phone draws edge to edge under the status bar, so this is the
+/// inset the scroll content starts at and the band it slides under; the slider never reaches 0,
+/// because 20 pt is the smallest gap that still keeps the first row off the clock.
+pub const PHONE_TOP_PAD_MIN: i32 = 20;
+pub const PHONE_TOP_PAD_MAX: i32 = 200;
+pub const DEFAULT_PHONE_TOP_PAD: i32 = 50;
 
 fn yes() -> bool {
     true
