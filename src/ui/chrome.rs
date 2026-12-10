@@ -179,14 +179,16 @@ fn markets_action(s: &State, t: &AppTheme) -> El {
     let (action, icon) = if scrolled {
         (
             crate::t!("markets.to_top"),
-            icons::arrow_up(metrics::MENU_ICON, t.muted),
+            icons::arrow_up(metrics::MENU_ICON, t.brand),
         )
     } else {
         (
             crate::t!("search.title"),
-            icons::search(metrics::MENU_ICON, t.muted),
+            icons::search(metrics::MENU_ICON, t.brand),
         )
     };
+    // The slot stands for the page that is on screen, so it keeps the active tab's accent
+    // whichever glyph it currently carries.
     let button = slot(s, "menu/markets-action")
         .role("button")
         .label(action)
@@ -194,7 +196,7 @@ fn markets_action(s: &State, t: &AppTheme) -> El {
         .child(
             text(crate::t!("nav.markets"))
                 .font(MICRO)
-                .color(t.muted),
+                .color(t.brand),
         );
     if scrolled {
         button.on_press(|s: &mut State, tx: &mut rune::Tx| s.scroll_markets_top(tx))
