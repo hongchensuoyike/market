@@ -6,7 +6,7 @@ use rune_kit::{Kit, SegmentedControl, Slider, Switch};
 
 use crate::app::State;
 use crate::model::ExchangeId;
-use crate::theme::AppTheme;
+use crate::theme::{AppTheme, metrics};
 use crate::ui;
 
 pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
@@ -46,7 +46,6 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
     // belongs there only; a desktop window owns its own chrome.
     let layout = ui::card(t)
         .key("settings/layout")
-        .gap(12.0)
         .children(layout_rows(s, t, &k, phone));
 
     let updown = ui::card(t).key("settings/updown-card").child(
@@ -100,16 +99,14 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
     }
     let exchanges = ui::card(t)
         .key("settings/exchanges")
-        .gap(14.0)
         .children(sources);
 
     let about = ui::card(t)
         .key("settings/about")
-        .gap(8.0)
         .child(
             row()
                 .w_full()
-                .gap(8.0)
+                .gap(metrics::PAD)
                 .center_y()
                 .child(
                     text(crate::t!("app.name"))
@@ -154,7 +151,7 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
                 .color(t.danger),
         );
 
-    let body = ui::body(s, vec![
+    let body = ui::body(s, metrics::PAD, vec![
         ui::section(t, crate::t!("settings.language")),
         language,
         ui::section(t, crate::t!("settings.appearance")),
@@ -254,7 +251,7 @@ where
     col()
         .key(key)
         .w_full()
-        .gap(6.0)
+        .gap(metrics::PAD)
         .child(
             text(label.to_string())
                 .font(ui::BODY)
@@ -266,7 +263,7 @@ where
             row()
                 .key(format!("{key}/controls"))
                 .w_full()
-                .gap(8.0)
+                .gap(metrics::PAD)
                 .center_y()
                 .child(step_button(
                     t,
@@ -366,7 +363,7 @@ where
         .key(key)
         .w_full()
         .min_h(40.0)
-        .gap(10.0)
+        .gap(metrics::PAD)
         .center_y()
         .child(
             text(label)

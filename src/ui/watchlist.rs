@@ -55,7 +55,7 @@ pub fn watchlist(s: &State, t: &AppTheme) -> El {
                 ),
             ))
     } else {
-        ui::body(s, vec![list(s, t)])
+        ui::body(s, crate::theme::metrics::PAGE_PAD_Y, vec![list(s, t)])
     };
 
     let foot = ui::feed_footer(t, "watchlist", s.feed_error());

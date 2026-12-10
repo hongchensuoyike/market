@@ -120,7 +120,12 @@ pub fn lighten(c: Color, dark: bool) -> Color {
 }
 
 pub mod metrics {
-    pub const PAD: f32 = 20.0;
+    /// The page's one spacing unit: the horizontal inset every page keeps, the gap between
+    /// its blocks and the padding inside a settings card.
+    pub const PAD: f32 = 12.0;
+    /// The watchlist's vertical page padding: a list starts a little further in than the
+    /// 12 pt rhythm of the other pages.
+    pub const PAGE_PAD_Y: f32 = 20.0;
     pub const CARD_RADIUS: f32 = 16.0;
     pub const TITLEBAR_H: f32 = 32.0;
     pub const MENU_ICON: f32 = 22.0;

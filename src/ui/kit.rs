@@ -27,8 +27,8 @@ pub fn section(t: &AppTheme, label: impl Into<String>) -> El {
 pub fn card(t: &AppTheme) -> El {
     col()
         .w_full()
-        .gap(10.0)
-        .padding(16.0)
+        .gap(metrics::PAD)
+        .padding(metrics::PAD)
         .radius(metrics::CARD_RADIUS)
         .fill(t.surface)
         .border(1.0, t.line)
@@ -41,11 +41,13 @@ pub fn divider(t: &AppTheme) -> El {
 /// A scrollable body. The padding lives on the content column because a scroll viewport's own
 /// padding is not part of the measured range.
 ///
-/// A phone draws edge to edge under the status bar: the content starts at the phone-top setting
-/// (an absolute distance from the window top, not the platform safe area) and the viewport fades
-/// what scrolls through that band, so the list slides under the clock instead of being clipped
-/// below a dead strip. Desktop windows own their titlebar band and keep the plain padding.
-pub fn body(s: &State, children: impl IntoIterator<Item = El>) -> El {
+/// `pad_y` is the vertical page padding; the horizontal inset and the gap between blocks are
+/// always `metrics::PAD`. A phone draws edge to edge under the status bar: the content starts
+/// at the phone-top setting (an absolute distance from the window top, not the platform safe
+/// area) and the viewport fades what scrolls through that band, so the list slides under the
+/// clock instead of being clipped below a dead strip. Desktop windows own their titlebar band
+/// and keep the plain padding.
+pub fn body(s: &State, pad_y: f32, children: impl IntoIterator<Item = El>) -> El {
     let inset = if s.mobile { s.phone_top_inset() } else { 0.0 };
     let viewport = col()
         .key("body")
@@ -57,10 +59,10 @@ pub fn body(s: &State, children: impl IntoIterator<Item = El>) -> El {
             col()
                 .key("body/content")
                 .w_full()
-                .gap(14.0)
-                .padding(metrics::PAD)
-                .pt(metrics::PAD + inset)
-                .pb(metrics::PAD + 8.0)
+                .gap(metrics::PAD)
+                .px(metrics::PAD)
+                .pt(pad_y + inset)
+                .pb(pad_y + 8.0)
                 .children(children),
         );
     if s.mobile {

@@ -6,7 +6,7 @@ use rune_kit::TextInput;
 
 use crate::app::{Screen, SearchPhase, State};
 use crate::model::ExchangeId;
-use crate::theme::AppTheme;
+use crate::theme::{AppTheme, metrics};
 use crate::ui::{self, icons};
 
 pub fn page(s: &State, t: &AppTheme) -> El {
@@ -29,7 +29,7 @@ pub fn page(s: &State, t: &AppTheme) -> El {
         .key("search/top")
         .w_full()
         .h(56.0)
-        .px(12.0)
+        .px(metrics::PAD)
         .center_y()
         .fill(t.bg)
         .child(
@@ -52,7 +52,7 @@ pub fn page(s: &State, t: &AppTheme) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .center()
-                .gap(10.0)
+                .gap(metrics::PAD)
                 .child(text(crate::t!("search.failed")).font(ui::HEADING).color(t.text))
                 .child(
                     text(
@@ -139,9 +139,9 @@ fn results(s: &State, t: &AppTheme) -> El {
             col()
                 .key("search/body/content")
                 .w_full()
-                .gap(14.0)
-                .padding(crate::theme::metrics::PAD)
-                .pb(crate::theme::metrics::PAD + 8.0)
+                .gap(metrics::PAD)
+                .padding(metrics::PAD)
+                .pb(metrics::PAD + 8.0)
                 .children(items),
         )
 }
@@ -160,8 +160,8 @@ fn hit_row(s: &State, t: &AppTheme, hit: &crate::model::SearchHit) -> El {
         .label(title.clone())
         .w_full()
         .h(54.0)
-        .px(14.0)
-        .gap(10.0)
+        .px(metrics::PAD)
+        .gap(metrics::PAD)
         .center_y()
         .radius(12.0)
         .fill(t.surface)

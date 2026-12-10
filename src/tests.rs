@@ -946,7 +946,7 @@ fn mobile_content_starts_at_the_phone_top_setting_and_scrolls_under_the_status_b
     let top_y = rt.presented("watchlist/row/binance/C0USDT").unwrap().0[1];
     assert_eq!(
         top_y,
-        crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + crate::theme::metrics::PAD,
+        crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + crate::theme::metrics::PAGE_PAD_Y,
         "content starts at the phone-top setting plus the page inset"
     );
 

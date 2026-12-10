@@ -236,6 +236,9 @@ What makes a lookup fast:
 
 ## Layout
 
+- One spacing unit: every page keeps a 12 pt horizontal inset (`metrics::PAD`) and spaces its
+  blocks 12 pt apart; the watchlist's vertical page padding is 20 pt (`metrics::PAGE_PAD_Y`),
+  the search and settings pages' is the same 12 pt.
 - Flexbox/Grid defaults; `.grow` inside an auto-height column collapses a `.scroll` to 0 — bound
   the ancestor height and add `.min_h(0.0)` on intermediate columns.
 - **Text never wraps by itself.** A sentence/paragraph needs `.w_full().wrap()`; an unbroken
