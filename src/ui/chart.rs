@@ -10,7 +10,9 @@ use rune::{
 };
 
 use crate::app::{ChartPhase, ChartState, State};
-use crate::model::{Candle, Interval, format_date, format_price, format_volume};
+use crate::model::{
+    Candle, Interval, format_date, format_price, format_volume, format_year,
+};
 use crate::theme::{AppTheme, change_colors};
 use crate::ui::{self, icons};
 
@@ -22,7 +24,7 @@ const VOL_H: f32 = 44.0;
 const VOL_GAP: f32 = 8.0;
 /// The ready body's height: stats, volume row, the two plots, the date row and their gaps.
 /// Loading and failure use it so switching phases cannot resize the panel.
-const BODY_H: f32 = 320.0;
+const BODY_H: f32 = 336.0;
 const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
 
 /// The price box the pointed level puts on the plot's edge: its height, the width it needs
@@ -158,6 +160,7 @@ fn interval_label(interval: Interval) -> &'static str {
         Interval::Day => crate::t!("chart.day"),
         Interval::Week => crate::t!("chart.week"),
         Interval::Month => crate::t!("chart.month"),
+        Interval::Year => crate::t!("chart.year"),
     }
 }
 
@@ -226,12 +229,17 @@ fn date(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle) -> El {
     } else {
         0.0
     };
+    let label = if chart.interval == Interval::Year {
+        format_year(candle.time_ms)
+    } else {
+        format_date(candle.time_ms)
+    };
     el()
         .key("chart/date")
         .w_full()
         .h(DATE_H)
         .child(
-            text(format_date(candle.time_ms))
+            text(label)
                 .key("chart/date/value")
                 .font(ui::CAPTION.mono())
                 .color(t.text)
@@ -269,20 +277,34 @@ fn stat(t: &AppTheme, field: &str, label: &'static str, value: &str) -> El {
         )
 }
 
+/// The pointed candle's two volume figures: turnover (quote asset) on the left, traded volume
+/// (base asset) on the right. Both are numbers; the histogram below charts the base volume.
 fn volume(t: &AppTheme, candle: &Candle) -> El {
     row()
         .key("chart/volume")
         .w_full()
         .gap(8.0)
-        .center_y()
-        .child(text(crate::t!("chart.volume")).font(ui::MICRO).color(t.faint))
+        .items_start()
+        .child(figure(
+            t,
+            "turnover",
+            crate::t!("chart.turnover"),
+            &candle.quote_volume,
+        ))
+        .child(figure(t, "base", crate::t!("chart.volume"), &candle.volume))
+}
+
+fn figure(t: &AppTheme, field: &str, label: &'static str, raw: &str) -> El {
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
+        .child(text(label).font(ui::MICRO).color(t.faint).truncate())
         .child(
-            text(format_volume(&candle.volume))
-                .key("chart/volume/value")
+            text(format_volume(raw))
+                .key(format!("chart/volume/{field}"))
                 .font(ui::CAPTION.mono())
                 .color(t.text)
-                .grow(1.0)
-                .align(Align::End)
                 .truncate(),
         )
 }
@@ -589,7 +611,8 @@ fn marks(candles: &[Candle], size: [f32; 2], up: Color, down: Color) -> Shape {
     };
     let span = (hi - lo).max(1e-9);
     let band = w / candles.len() as f32;
-    let body_w = (band * 0.62).clamp(1.5, 16.0);
+    // A year series is short, so its slots are wide; the cap only keeps one candle sane.
+    let body_w = (band * 0.62).clamp(1.5, 24.0);
     let y_of = |v: f32| h - (v - lo) / span * h;
     for (i, candle) in candles.iter().enumerate() {
         let (open, high, low, close) = (
@@ -651,7 +674,7 @@ fn volume_marks(
     // A few points of headroom keep the tallest bar off the card's edge.
     let top_pad = 3.0;
     let slot = w / candles.len() as f32;
-    let bar_w = (slot * 0.62).clamp(1.5, 16.0);
+    let bar_w = (slot * 0.62).clamp(1.5, 24.0);
     for (i, candle) in candles.iter().enumerate() {
         let open = value(&candle.open);
         let close = value(&candle.close);

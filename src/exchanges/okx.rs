@@ -135,7 +135,7 @@ fn candles_from(envelope: Envelope<Vec<String>>) -> Result<Vec<Candle>, FetchErr
     }
     let mut out = Vec::with_capacity(envelope.data.len());
     for row in envelope.data {
-        if row.len() < 6 {
+        if row.len() < 7 {
             return Err(FetchError::Parse);
         }
         out.push(Candle {
@@ -145,6 +145,7 @@ fn candles_from(envelope: Envelope<Vec<String>>) -> Result<Vec<Candle>, FetchErr
             low: row[3].clone(),
             close: row[4].clone(),
             volume: row[5].clone(),
+            quote_volume: row[6].clone(),
         });
     }
     out.reverse();

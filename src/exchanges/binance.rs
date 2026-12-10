@@ -131,7 +131,7 @@ impl Binance {
 fn candles_from(rows: Vec<Vec<serde_json::Value>>) -> Result<Vec<Candle>, FetchError> {
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
-        if row.len() < 6 {
+        if row.len() < 8 {
             return Err(FetchError::Parse);
         }
         let field = |at: usize| row[at].as_str().map(str::to_owned).ok_or(FetchError::Parse);
@@ -142,6 +142,7 @@ fn candles_from(rows: Vec<Vec<serde_json::Value>>) -> Result<Vec<Candle>, FetchE
             low: field(3)?,
             close: field(4)?,
             volume: field(5)?,
+            quote_volume: field(7)?,
         });
     }
     Ok(out)

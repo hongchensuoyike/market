@@ -1,5 +1,6 @@
 //! Pure types and display formatting. No Rune, no network.
 
+use std::cmp::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -82,16 +83,24 @@ pub enum Interval {
     Day,
     Week,
     Month,
+    /// One bar per calendar year, folded from monthly candles (see `year_candles`).
+    Year,
 }
 
 impl Interval {
-    pub const ALL: [Interval; 3] = [Interval::Day, Interval::Week, Interval::Month];
+    pub const ALL: [Interval; 4] = [
+        Interval::Day,
+        Interval::Week,
+        Interval::Month,
+        Interval::Year,
+    ];
 
     pub fn index(self) -> usize {
         match self {
             Interval::Day => 0,
             Interval::Week => 1,
             Interval::Month => 2,
+            Interval::Year => 3,
         }
     }
 
@@ -105,24 +114,29 @@ impl Interval {
             Interval::Day => "day",
             Interval::Week => "week",
             Interval::Month => "month",
+            Interval::Year => "year",
         }
     }
 
-    /// Binance's interval parameter.
+    /// Binance's interval parameter. A year has no bar of its own: it is requested as UTC
+    /// months and folded into one candle per year by `year_candles`.
     pub fn binance(self) -> &'static str {
         match self {
             Interval::Day => "1d",
             Interval::Week => "1w",
             Interval::Month => "1M",
+            Interval::Year => "1M",
         }
     }
 
-    /// OKX's bar parameter.
+    /// OKX's bar parameter. The year takes the UTC monthly bar (`1Mutc`), not OKX's default
+    /// UTC+8 `1M`, so folding by UTC year cannot move January into the year before.
     pub fn okx(self) -> &'static str {
         match self {
             Interval::Day => "1D",
             Interval::Week => "1W",
             Interval::Month => "1M",
+            Interval::Year => "1Mutc",
         }
     }
 }
@@ -137,7 +151,10 @@ pub struct Candle {
     pub high: String,
     pub low: String,
     pub close: String,
+    /// Volume in the base asset, for the candle's interval.
     pub volume: String,
+    /// Turnover in the quote asset (USDT for the app's pairs), for the same interval.
+    pub quote_volume: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -260,6 +277,101 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (yoe + era * 400 + i64::from(month <= 2), month, day)
+}
+
+/// A candle's year in UTC, as `YYYY`. The year series has one bar per calendar year, so the
+/// year is the whole date it needs.
+pub fn format_year(ms: i64) -> String {
+    let (year, _, _) = civil_from_days(ms.div_euclid(86_400_000));
+    format!("{year:04}")
+}
+
+/// Fold an oldest-first monthly series into one candle per UTC calendar year. Open and close
+/// are the first and last months' own strings, high and low are the months' extremes compared
+/// exactly, and only the two volume sums are arithmetic. A pair's first and last years are
+/// partial (listing and the current year) and stay as they are.
+pub fn year_candles(months: Vec<Candle>) -> Vec<Candle> {
+    let mut out: Vec<Candle> = Vec::new();
+    for month in months {
+        let year = year_of(month.time_ms);
+        if let Some(current) = out.last_mut() {
+            if year_of(current.time_ms) == year {
+                if compare_price(&month.high, &current.high) == Ordering::Greater {
+                    current.high = month.high;
+                }
+                if compare_price(&month.low, &current.low) == Ordering::Less {
+                    current.low = month.low;
+                }
+                current.close = month.close;
+                current.volume = sum_volume(&current.volume, &month.volume);
+                current.quote_volume = sum_volume(&current.quote_volume, &month.quote_volume);
+                continue;
+            }
+        }
+        out.push(Candle {
+            time_ms: year_start_ms(year),
+            open: month.open,
+            high: month.high,
+            low: month.low,
+            close: month.close,
+            volume: month.volume,
+            quote_volume: month.quote_volume,
+        });
+    }
+    out
+}
+
+fn year_of(ms: i64) -> i64 {
+    civil_from_days(ms.div_euclid(86_400_000)).0
+}
+
+fn year_start_ms(year: i64) -> i64 {
+    days_from_civil(year, 1, 1) * 86_400_000
+}
+
+/// A date to days since the Unix epoch, the inverse of `civil_from_days`.
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = if month > 2 { month - 3 } else { month + 9 } as i64;
+    let doy = (153 * mp + 2) / 5 + day as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Compare two non-negative exchange decimal strings exactly, without a float in the way.
+fn compare_price(a: &str, b: &str) -> Ordering {
+    let (a, b) = (a.trim(), b.trim());
+    let (a_int, a_frac) = a.split_once('.').unwrap_or((a, ""));
+    let (b_int, b_frac) = b.split_once('.').unwrap_or((b, ""));
+    let a_int = a_int.trim_start_matches('0');
+    let b_int = b_int.trim_start_matches('0');
+    let a_int = if a_int.is_empty() { "0" } else { a_int };
+    let b_int = if b_int.is_empty() { "0" } else { b_int };
+    match a_int.len().cmp(&b_int.len()) {
+        Ordering::Equal => {}
+        order => return order,
+    }
+    match a_int.cmp(b_int) {
+        Ordering::Equal => {}
+        order => return order,
+    }
+    for i in 0..a_frac.len().max(b_frac.len()) {
+        let x = a_frac.as_bytes().get(i).copied().unwrap_or(b'0');
+        let y = b_frac.as_bytes().get(i).copied().unwrap_or(b'0');
+        match x.cmp(&y) {
+            Ordering::Equal => {}
+            order => return order,
+        }
+    }
+    Ordering::Equal
+}
+
+fn sum_volume(current: &str, add: &str) -> String {
+    let total = current.trim().parse::<f64>().unwrap_or(0.0)
+        + add.trim().parse::<f64>().unwrap_or(0.0);
+    format!("{total:.8}")
 }
 
 /// A candle's volume in one compact unit. Volume is not a price, so the quote's "keep every

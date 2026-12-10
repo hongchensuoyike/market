@@ -44,10 +44,11 @@ pub struct Markets {
 }
 
 /// How many candles one K-line request asks for. Sixty bars is two months daily, about a
-/// year weekly and five years monthly, which fills the modal's plot without scrolling.
+/// year weekly and five years monthly, which fills the modal's plot without scrolling. The
+/// yearly series asks the registry for months instead and folds them in `year_candles`.
 pub const CHART_BARS: usize = 60;
 
-/// The K-line modal: one pair at one interval, showing the five candle fields.
+/// The K-line modal: one pair at one interval, showing the candle's fields and two volumes.
 #[derive(Clone, Debug)]
 pub struct ChartState {
     pub row: Watched,

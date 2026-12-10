@@ -12,7 +12,9 @@ use std::time::Duration;
 
 use ureq::Agent;
 
-use crate::model::{Candle, ExchangeId, FetchError, Interval, Quote, SearchHit, Watched};
+use crate::model::{
+    Candle, ExchangeId, FetchError, Interval, Quote, SearchHit, Watched, year_candles,
+};
 
 pub use binance::Binance;
 pub use coingecko::CoinGecko;
@@ -92,7 +94,9 @@ impl Registry {
         out
     }
 
-    /// One K-line series for one pair and interval, oldest candle first.
+    /// One K-line series for one pair and interval, oldest candle first. A year is requested
+    /// as UTC months and folded into one candle per year; 300 months is 25 years, inside OKX's
+    /// per-request maximum, and no listed pair is older than that.
     pub fn candles(
         &self,
         exchange: ExchangeId,
@@ -100,10 +104,21 @@ impl Registry {
         interval: Interval,
         limit: usize,
     ) -> Result<Vec<Candle>, FetchError> {
-        match exchange {
+        const YEAR_MONTHS: usize = 300;
+        let limit = if interval == Interval::Year {
+            YEAR_MONTHS
+        } else {
+            limit
+        };
+        let candles = match exchange {
             ExchangeId::Binance => self.binance.candles(symbol, interval, limit),
             ExchangeId::Okx => self.okx.candles(symbol, interval, limit),
-        }
+        }?;
+        Ok(if interval == Interval::Year {
+            year_candles(candles)
+        } else {
+            candles
+        })
     }
 
     pub fn feed(&self, rows: &[Watched], enabled: &[ExchangeId]) -> FeedOutcome {

@@ -25,6 +25,7 @@ pub const SCENES: &[Scene] = &[
     ("chart", chart),
     ("chart-hover", chart_hover),
     ("chart-hover-left", chart_hover_left),
+    ("chart-year", chart_year),
     ("chart-markets", chart_markets),
     ("chart-zh", chart_zh),
     ("chart-loading", chart_loading),
@@ -173,6 +174,44 @@ fn chart_candles(base: f32) -> Vec<Candle> {
                 low: format!("{low:.2}"),
                 close: format!("{close:.2}"),
                 volume: format!("{volume:.4}"),
+                quote_volume: format!("{:.4}", volume * 60_000.0),
+            }
+        })
+        .collect()
+}
+
+/// Ten yearly candles, 2017–2026: the year tab's short series, still deterministic.
+fn chart_years(base: f32) -> Vec<Candle> {
+    const STARTS: [i64; 10] = [
+        1_483_228_800_000, // 2017-01-01
+        1_514_764_800_000, // 2018
+        1_546_300_800_000, // 2019
+        1_577_836_800_000, // 2020
+        1_609_459_200_000, // 2021
+        1_640_995_200_000, // 2022
+        1_672_531_200_000, // 2023
+        1_704_067_200_000, // 2024
+        1_735_689_600_000, // 2025
+        1_767_225_600_000, // 2026
+    ];
+    STARTS
+        .iter()
+        .enumerate()
+        .map(|(i, &start)| {
+            let t = i as f32;
+            let open = base * (1.0 + (t * 0.31).sin() * 0.22);
+            let close = open * (1.0 + (t * 0.53 + 0.7).sin() * 0.16);
+            let high = open.max(close) * 1.09;
+            let low = open.min(close) * 0.9;
+            let volume = 380_000.0 + (t * 0.7).sin().abs() * 240_000.0;
+            Candle {
+                time_ms: start,
+                open: format!("{open:.2}"),
+                high: format!("{high:.2}"),
+                low: format!("{low:.2}"),
+                close: format!("{close:.2}"),
+                volume: format!("{volume:.4}"),
+                quote_volume: format!("{:.4}", volume * 60_000.0),
             }
         })
         .collect()
@@ -208,6 +247,17 @@ fn chart_hover(s: &mut State) {
 }
 
 /// The readout near the newest candle: no room on the right, so the box sits on the left.
+fn chart_year(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.seed_chart(btc(), Interval::Year, chart_years(49_856.41));
+    if let Some(chart) = &mut s.chart {
+        chart.hover = Some(7);
+        chart.level = Some(1);
+    }
+}
+
 fn chart_hover_left(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();

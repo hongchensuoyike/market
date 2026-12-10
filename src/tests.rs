@@ -1,4 +1,7 @@
-use crate::model::{format_pct, format_price, normalize_query, rank_hit, ExchangeId, FetchError, Pair, Watched};
+use crate::model::{
+    Candle, ExchangeId, FetchError, Pair, Watched, format_pct, format_price, normalize_query,
+    rank_hit,
+};
 use crate::prefs::Prefs;
 
 #[test]
@@ -762,6 +765,28 @@ fn live_apis_answer() {
     assert!(!okx.is_empty(), "okx candles");
     for candle in binance.iter().chain(okx.iter()) {
         assert!(!candle.close.is_empty() && !candle.volume.is_empty());
+        assert!(!candle.quote_volume.is_empty());
+    }
+
+    // Yearly series are folded on both exchanges: whole UTC years, oldest first.
+    for (exchange, symbol) in [
+        (ExchangeId::Binance, "BTCUSDT"),
+        (ExchangeId::Okx, "BTC-USDT"),
+    ] {
+        let years = registry
+            .candles(exchange, symbol, crate::model::Interval::Year, 60)
+            .unwrap();
+        assert!(years.len() >= 5, "{exchange:?} years: {}", years.len());
+        for candle in &years {
+            assert!(
+                crate::model::format_date(candle.time_ms).ends_with("-01-01"),
+                "{exchange:?} year starts on January 1st"
+            );
+            assert!(!candle.quote_volume.is_empty());
+        }
+        for pair in years.windows(2) {
+            assert!(pair[0].time_ms < pair[1].time_ms, "{exchange:?} years are ordered");
+        }
     }
 }
 
@@ -1354,7 +1379,7 @@ fn a_candle_date_is_its_utc_calendar_day() {
 #[test]
 fn binance_klines_keep_every_field_in_order() {
     let json = r#"[
-      [1700000000000,"49856.41000000","50100.00000000","49500.00000000","50000.00000000","1234.56780000",1700086399999,"0",10,"0","0","0"],
+      [1700000000000,"49856.41000000","50100.00000000","49500.00000000","50000.00000000","1234.56780000",1700086399999,"61700000.00000000",10,"0","0","0"],
       [1700086400000,"50000.00000000","50500.00000000","49900.00000000","50100.00000000","900.00000000",1700172799999,"0",10,"0","0","0"]
     ]"#;
     let candles = crate::exchanges::binance::parse_klines(json).unwrap();
@@ -1364,6 +1389,7 @@ fn binance_klines_keep_every_field_in_order() {
     assert_eq!(candles[0].low, "49500.00000000");
     assert_eq!(candles[0].close, "50000.00000000");
     assert_eq!(candles[0].volume, "1234.56780000");
+    assert_eq!(candles[0].quote_volume, "61700000.00000000");
     assert_eq!(candles[0].time_ms, 1_700_000_000_000);
     assert_eq!(candles[1].close, "50100.00000000");
 }
@@ -1372,11 +1398,12 @@ fn binance_klines_keep_every_field_in_order() {
 fn okx_candles_are_reordered_oldest_first() {
     let json = r#"{"code":"0","data":[
       ["1700086400000","50000","50500","49900","50100","900","0","0","1"],
-      ["1700000000000","48000","49000","47000","49800","800","0","0","1"]
+      ["1700000000000","48000","49000","47000","49800","800","39800000","0","1"]
     ]}"#;
     let candles = crate::exchanges::okx::parse_candles(json).unwrap();
     assert_eq!(candles.len(), 2);
     assert_eq!(candles[0].open, "48000");
+    assert_eq!(candles[0].quote_volume, "39800000");
     assert_eq!(candles[0].time_ms, 1_700_000_000_000);
     assert_eq!(candles[1].close, "50100");
 }
@@ -1393,6 +1420,7 @@ fn chart_fixture(candles: usize) -> Vec<crate::model::Candle> {
                 low: format!("{:.2}", open.min(close) - 40.0),
                 close: format!("{close:.2}"),
                 volume: format!("{:.4}", 1_000.0 + i as f32 * 5.0),
+                quote_volume: format!("{:.4}", (1_000.0 + i as f32 * 5.0) * 50_000.0),
             }
         })
         .collect()
@@ -1866,13 +1894,135 @@ fn the_volume_histogram_sits_under_the_candles_and_reads_the_same_column() {
     assert_eq!(chart.level, None);
     assert!(rt.presented("chart/readout").is_none(), "the volume names no price");
     let volume = crate::model::format_volume(&chart.candles[30].volume);
+    let turnover = crate::model::format_volume(&chart.candles[30].quote_volume);
     assert_eq!(
-        element_text(&rt, "chart/volume/value").as_deref(),
+        element_text(&rt, "chart/volume/base").as_deref(),
         Some(volume.as_str()),
         "the row reads the pointed candle's volume"
     );
+    assert_eq!(
+        element_text(&rt, "chart/volume/turnover").as_deref(),
+        Some(turnover.as_str()),
+        "the row reads the pointed candle's turnover"
+    );
     let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
     assert!((dx + dw * 0.5 - (vx + (30.0 + 0.5) / 60.0 * vw)).abs() < 0.6);
+}
+
+#[test]
+fn yearly_candles_fold_utc_months_and_sum_both_volumes() {
+    let day = 86_400_000;
+    let jan_2025 = 1_735_689_600_000;
+    let feb_2025 = jan_2025 + 31 * day;
+    let mar_2025 = feb_2025 + 28 * day;
+    let jan_2026 = 1_767_225_600_000;
+    let month = |time_ms: i64,
+                 open: &str,
+                 high: &str,
+                 low: &str,
+                 close: &str,
+                 volume: &str,
+                 quote_volume: &str| Candle {
+        time_ms,
+        open: open.into(),
+        high: high.into(),
+        low: low.into(),
+        close: close.into(),
+        volume: volume.into(),
+        quote_volume: quote_volume.into(),
+    };
+    // The monthly decimals are deliberately awkward: 9.9 < 10.0, 1.199 < 1.20.
+    let years = crate::model::year_candles(vec![
+        month(jan_2025, "100", "9.9", "1.20", "5", "10", "100"),
+        month(feb_2025, "5", "10.0", "1.199", "7", "20", "300"),
+        month(mar_2025, "7", "9.95", "1.30", "4", "5", "50"),
+        month(jan_2026, "4", "8", "2", "6", "1", "10"),
+    ]);
+    assert_eq!(years.len(), 2);
+    let first = &years[0];
+    assert_eq!(first.time_ms, jan_2025);
+    assert_eq!(first.open, "100", "the year opens with January's open");
+    assert_eq!(first.high, "10.0", "the highest monthly high keeps its own string");
+    assert_eq!(first.low, "1.199", "the lowest monthly low keeps its own string");
+    assert_eq!(first.close, "4", "the year closes with the last month's close");
+    assert_eq!(first.volume, "35.00000000", "base volumes add up");
+    assert_eq!(first.quote_volume, "450.00000000", "turnovers add up");
+    let last = &years[1];
+    assert_eq!(last.time_ms, jan_2026);
+    assert_eq!(last.open, "4");
+    assert_eq!(last.high, "8");
+    assert_eq!(last.low, "2");
+    assert_eq!(last.close, "6");
+    assert_eq!(last.volume, "1");
+    assert_eq!(last.quote_volume, "10");
+    assert_eq!(crate::model::format_year(first.time_ms), "2025");
+    assert_eq!(crate::model::format_year(last.time_ms), "2026");
+}
+
+#[test]
+fn the_year_tab_reads_a_monthly_series_as_utc_years() {
+    crate::i18n::set_locale(0);
+    assert_eq!(crate::model::Interval::Year.index(), 3);
+    assert_eq!(
+        crate::model::Interval::from_index(3),
+        crate::model::Interval::Year
+    );
+    // The year series is built from UTC months on both exchanges.
+    assert_eq!(crate::model::Interval::Year.binance(), "1M");
+    assert_eq!(crate::model::Interval::Year.okx(), "1Mutc");
+
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(24),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("chart/interval/year").expect("a year tab");
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    let chart = rt.state.chart.as_ref().unwrap();
+    assert_eq!(chart.interval, crate::model::Interval::Year);
+    assert_eq!(chart.phase, crate::app::ChartPhase::Loading);
+    assert!(chart.candles.is_empty(), "the old series goes with the tab");
+}
+
+#[test]
+fn the_volume_row_splits_turnover_and_volume_into_two_columns() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(60),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [tx, ty, tw, _] = rt.presented("chart/volume/turnover").unwrap().0;
+    let [vx, vy, _, _] = rt.presented("chart/volume/base").unwrap().0;
+    assert!(tx < vx, "turnover is the left column");
+    assert!(tx + tw <= vx + 0.5, "the columns do not overlap: {tx}+{tw} vs {vx}");
+    assert!((ty - vy).abs() < 0.6, "both figures share a line");
 }
 
 /// Move the pointer over the plot and let the move, its commit and the readout's redraw land.
@@ -1911,9 +2061,14 @@ fn assert_header_reads(rt: &rune::Runtime<crate::app::State>, index: usize) {
         );
     }
     assert_eq!(
-        element_text(rt, "chart/volume/value").as_deref(),
+        element_text(rt, "chart/volume/base").as_deref(),
         Some(crate::model::format_volume(&candle.volume).as_str()),
         "the volume reads candle {index}"
+    );
+    assert_eq!(
+        element_text(rt, "chart/volume/turnover").as_deref(),
+        Some(crate::model::format_volume(&candle.quote_volume).as_str()),
+        "the turnover reads candle {index}"
     );
 }
 
