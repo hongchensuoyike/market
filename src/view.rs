@@ -54,7 +54,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     tx.resize_window_instant(size);
                 }
             })
-            .child(ui::titlebar(&t, maximized))
+            .child(ui::titlebar(cx.chrome_insets(), &t, maximized))
             .child(phone.w_full().grow(1.0).min_h(0.0))
     } else if phone_column {
         // A tablet portrait or landscape: the same column as the desktop window, centred, with

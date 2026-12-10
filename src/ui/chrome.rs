@@ -7,36 +7,32 @@ use crate::app::{Screen, State};
 use crate::theme::{AppTheme, metrics};
 use crate::ui::icons;
 use crate::ui::CAPTION;
-
-/// The desktop band: the app name, then the three window controls. The window is free in
-/// height and fixed in width, so maximizing only ever adds rows to the page below.
-pub fn titlebar(t: &AppTheme, maximized: bool) -> El {
-    row()
+pub fn titlebar(insets: rune::ChromeInsets, t: &AppTheme, maximized: bool) -> El {
+    let k = crate::theme::kit(t.dark);
+    // The band owns the window drag, the double-click zoom, the right-click window menu and the
+    // room a platform's own window controls need. Only the app name and its three controls are
+    // ours, and they keep the phone's padding: one unit on the left, 8 pt on the right.
+    rune_kit::WindowTitlebar::from_insets(insets)
         .key("window/titlebar")
-        .w_full()
-        .h(metrics::TITLEBAR_H)
-        .pl(metrics::PAD)
-        .pr(8.0)
-        .gap(2.0)
-        .center_y()
+        .height(metrics::TITLEBAR_H)
         .fill(t.surface)
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
-        .window_drag()
-        .child(
+        .leading_padding(metrics::PAD)
+        .trailing_padding(8.0)
+        .gap(2.0)
+        .leading(
             text(crate::t!("app.name"))
                 .font(CAPTION)
                 .color(t.faint)
-                .grow(1.0)
                 .truncate(),
         )
-        .child(window_button(
+        .trailing(window_button(
             t,
             "window/minimize",
             crate::t!("common.minimize"),
             icons::minimize(13.0, t.muted),
             |tx| tx.minimize(),
         ))
-        .child(window_button(
+        .trailing(window_button(
             t,
             "window/maximize",
             if maximized {
@@ -51,13 +47,15 @@ pub fn titlebar(t: &AppTheme, maximized: bool) -> El {
             },
             |tx| tx.toggle_maximized(),
         ))
-        .child(window_button(
+        .trailing(window_button(
             t,
             "window/close",
             crate::t!("common.close"),
             icons::close(13.0, t.muted),
             |tx| tx.close_window(),
         ))
+        .build(&k)
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
 }
 
 fn window_button(
