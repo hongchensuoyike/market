@@ -57,24 +57,18 @@ fn watched_rows_are_identified_by_exchange_and_native_symbol() {
 }
 
 #[test]
-fn preferences_drop_duplicates_and_keep_one_exchange() {
+fn preferences_drop_duplicates_and_clamp_the_refresh() {
     let mut prefs = Prefs {
         watched: vec![
             Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
             Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
             Watched::new(ExchangeId::Okx, "BTC-USDT", "BTC", "USDT"),
         ],
-        binance: false,
-        okx: false,
-        us_stock: false,
-        cn_stock: false,
-        indices: false,
         refresh_secs: 7,
         ..Prefs::default()
     };
     prefs.sanitize();
     assert_eq!(prefs.watched.len(), 2);
-    assert!(prefs.binance);
     assert_eq!(prefs.refresh_secs, 10);
 }
 
@@ -744,7 +738,7 @@ fn escape_leaves_the_search_page_for_the_watchlist() {
 #[ignore = "hits the live public endpoints; run manually"]
 fn live_apis_answer() {
     let registry = crate::exchanges::Registry::new();
-    let search = registry.search("BTC", &ExchangeId::ALL);
+    let search = registry.search("BTC");
     assert!(!search.hits.is_empty(), "search: {:?}", search.errors);
     assert!(search.hits.iter().any(|hit| hit.exchange == ExchangeId::Binance));
     assert!(search.hits.iter().any(|hit| hit.exchange == ExchangeId::Okx));
@@ -752,7 +746,7 @@ fn live_apis_answer() {
         Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
         Watched::new(ExchangeId::Okx, "BTC-USDT", "BTC", "USDT"),
     ];
-    let feed = registry.feed(&rows, &ExchangeId::ALL);
+    let feed = registry.feed(&rows);
     assert_eq!(feed.quotes.len(), 2, "feed errors: {:?}", feed.errors);
     for (_, quote) in feed.quotes {
         assert!(!quote.last.is_empty());
@@ -1274,10 +1268,11 @@ fn the_settings_tab_returns_to_the_first_card() {
     let mut state = crate::app::State::default();
     state.scene_state();
     state.screen = crate::app::Screen::Settings;
+    // A shorter window than the phone: the page has to scroll for the gesture to show.
     let mut rt = rune::Runtime::new(
         state,
         crate::view::view,
-        (390.0, 876.0),
+        (390.0, 600.0),
         rune::Env { system_dark: true, scale: 2.0 },
     );
     rt.frame(0.0);
@@ -1989,39 +1984,10 @@ fn eastmoney_search_keeps_the_market_it_was_asked_for() {
 }
 
 #[test]
-fn preferences_keep_one_source_on_whatever_it_is() {
-    let mut prefs = Prefs {
-        binance: false,
-        okx: false,
-        us_stock: false,
-        cn_stock: false,
-        indices: false,
-        ..Prefs::default()
-    };
-    prefs.sanitize();
-    assert_eq!(prefs.enabled(), vec![ExchangeId::Binance]);
-
-    let mut prefs = Prefs {
-        binance: false,
-        okx: false,
-        ..Prefs::default()
-    };
-    assert_eq!(
-        prefs.enabled(),
-        vec![ExchangeId::UsStock, ExchangeId::CnStock, ExchangeId::Index]
-    );
-    prefs.sanitize();
-    assert!(!prefs.binance, "three live sources are enough");
-    assert_eq!(prefs.enabled().len(), 3);
-}
-
-#[test]
 fn one_failing_source_among_five_is_that_sources_error() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
-    state.prefs.us_stock = true;
-    state.prefs.cn_stock = true;
     state.feed = crate::app::FeedState::Partial(vec![(ExchangeId::Okx, FetchError::Timeout)]);
     let text = state.feed_error().expect("one source down is not the network");
     assert!(text.contains("OKX"), "{text}");
@@ -2133,20 +2099,24 @@ fn an_index_candle_counts_lots_by_its_own_market() {
 fn live_stock_apis_answer() {
     let registry = crate::exchanges::Registry::new();
 
-    let us = registry.search("AAPL", &[ExchangeId::UsStock]);
+    let us = registry.search("AAPL");
     assert!(!us.hits.is_empty(), "search: {:?}", us.errors);
-    let us_hit = us.hits.iter().find(|hit| hit.base == "AAPL").expect("AAPL");
+    let us_hit = us
+        .hits
+        .iter()
+        .find(|hit| hit.exchange == ExchangeId::UsStock && hit.base == "AAPL")
+        .expect("AAPL");
 
-    let cn = registry.search("600000", &[ExchangeId::CnStock]);
+    let cn = registry.search("600000");
     assert!(!cn.hits.is_empty(), "search: {:?}", cn.errors);
     let cn_hit = cn
         .hits
         .iter()
-        .find(|hit| hit.base == "600000")
+        .find(|hit| hit.exchange == ExchangeId::CnStock && hit.base == "600000")
         .expect("600000");
 
     let rows = vec![us_hit.watched(), cn_hit.watched()];
-    let feed = registry.feed(&rows, &[ExchangeId::UsStock, ExchangeId::CnStock]);
+    let feed = registry.feed(&rows);
     assert_eq!(feed.quotes.len(), 2, "feed errors: {:?}", feed.errors);
     for (_, quote) in &feed.quotes {
         assert!(!quote.last.is_empty());
@@ -2188,14 +2158,14 @@ fn live_stock_apis_answer() {
     }
 
     // Indices: the A-share ones and the US ones are one source with one shape.
-    let index = registry.search("沪深300", &[ExchangeId::Index]);
+    let index = registry.search("沪深300");
     assert!(!index.hits.is_empty(), "index search: {:?}", index.errors);
     let csi = index
         .hits
         .iter()
         .find(|hit| hit.symbol == "1.000300")
         .expect("CSI 300");
-    let feed = registry.feed(&[csi.watched()], &[ExchangeId::Index]);
+    let feed = registry.feed(&[csi.watched()]);
     assert_eq!(feed.quotes.len(), 1, "index feed errors: {:?}", feed.errors);
     assert!(feed.quotes[0].1.change_pct.is_some());
 

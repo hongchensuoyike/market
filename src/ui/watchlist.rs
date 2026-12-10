@@ -81,7 +81,6 @@ fn list(s: &State, t: &AppTheme) -> El {
 
 fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
     let key = watched.key();
-    let enabled = s.prefs.is_enabled(watched.exchange);
     let reordering = s.reorder.is_some();
     let dragging = s.is_reordering(&key);
     let press = watched.clone();
@@ -96,7 +95,6 @@ fn row_widget(s: &State, t: &AppTheme, watched: &Watched, last: bool) -> El {
         .h(s.row_h())
         .gap(12.0)
         .center_y()
-        .opacity(if enabled { 1.0 } else { 0.45 })
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.open_chart(press.clone()))
         .on_key_handler(KeyHandler::from_erased(

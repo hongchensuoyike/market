@@ -246,11 +246,9 @@ impl State {
 
     fn start_feed(&mut self, clock: f64, tx: &mut Tx) {
         let rows = self.watched.clone();
-        let enabled = self.prefs.enabled();
         let registry = self.registry.clone();
         self.feed = FeedState::Loading;
-        self.feed_job
-            .request(rows, move |rows| registry.feed(&rows, &enabled));
+        self.feed_job.request(rows, move |rows| registry.feed(&rows));
         self.next_refresh = clock + self.prefs.refresh_secs as f64;
         tx.wake_at(self.next_refresh);
     }
@@ -461,10 +459,9 @@ impl State {
         if self.is_scene {
             return;
         }
-        let enabled = self.prefs.enabled();
         let registry = self.registry.clone();
         self.search_job
-            .request(query, move |query| registry.search(&query, &enabled));
+            .request(query, move |query| registry.search(&query));
     }
 
     fn apply_search(&mut self, outcome: SearchOutcome) {
@@ -712,24 +709,12 @@ impl State {
         self.persist();
     }
 
-    /// Switch a source on or off. The last one on cannot be switched off: a page with no
-    /// source at all could not quote a single row.
-    pub fn toggle_exchange(&mut self, exchange: ExchangeId) {
-        let on = self.prefs.is_enabled(exchange);
-        if on && self.prefs.enabled().len() == 1 {
-            return;
-        }
-        self.prefs.set_enabled(exchange, !on);
-        self.next_refresh = 0.0;
-        self.persist();
-    }
-
     pub fn is_dark(&self, system_dark: bool) -> bool {
         self.prefs.appearance.dark(system_dark)
     }
 
     pub fn feed_error(&self) -> Option<String> {
-        feed_error(&self.feed, self.prefs.enabled().len())
+        feed_error(&self.feed, ExchangeId::ALL.len())
     }
 
     pub fn up_color(&self) -> bool {

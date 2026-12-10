@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ExchangeId, Quote, Watched};
+use crate::model::{Quote, Watched};
 use crate::store;
 
 /// The appearance choice. Serialized as `"system"` / `"light"` / `"dark"`: the Android
@@ -91,10 +91,6 @@ pub const PHONE_TOP_PAD_MIN: i32 = 20;
 pub const PHONE_TOP_PAD_MAX: i32 = 200;
 pub const DEFAULT_PHONE_TOP_PAD: i32 = 50;
 
-fn yes() -> bool {
-    true
-}
-
 fn ten() -> u64 {
     10
 }
@@ -110,20 +106,6 @@ pub struct Prefs {
     pub up_down: UpDown,
     #[serde(default = "ten")]
     pub refresh_secs: u64,
-    #[serde(default = "yes")]
-    pub binance: bool,
-    #[serde(default = "yes")]
-    pub okx: bool,
-    /// US-listed shares, quoted by Eastmoney. On by default: the app is watched, not just
-    /// configured, and a source that is off shows nothing at all.
-    #[serde(default = "yes")]
-    pub us_stock: bool,
-    /// Shanghai, Shenzhen and Beijing listed shares, quoted by Eastmoney.
-    #[serde(default = "yes")]
-    pub cn_stock: bool,
-    /// Share and equity indices, from the same portal.
-    #[serde(default = "yes")]
-    pub indices: bool,
     #[serde(default)]
     pub watched: Vec<Watched>,
     /// Height of one watchlist row, in points.
@@ -155,11 +137,6 @@ impl Default for Prefs {
             appearance: Appearance::System,
             up_down: UpDown::GreenUp,
             refresh_secs: 10,
-            binance: true,
-            okx: true,
-            us_stock: true,
-            cn_stock: true,
-            indices: true,
             watched: Vec::new(),
             row_h: DEFAULT_ROW_H,
             bottom_bar_h: DEFAULT_BOTTOM_BAR_H,
@@ -177,44 +154,12 @@ impl Prefs {
         self.watched.retain(|w| !w.symbol.is_empty() && !w.base.is_empty() && !w.quote.is_empty());
         let mut seen = std::collections::HashSet::new();
         self.watched.retain(|w| seen.insert(w.key()));
-        if self.enabled().is_empty() {
-            self.binance = true;
-        }
         self.row_h = self.row_h.clamp(ROW_H_MIN, ROW_H_MAX);
         self.bottom_bar_h = self.bottom_bar_h.clamp(BOTTOM_BAR_H_MIN, BOTTOM_BAR_H_MAX);
         self.bottom_content_y = self
             .bottom_content_y
             .clamp(BOTTOM_CONTENT_Y_MIN, BOTTOM_CONTENT_Y_MAX);
         self.phone_top_pad = self.phone_top_pad.clamp(PHONE_TOP_PAD_MIN, PHONE_TOP_PAD_MAX);
-    }
-
-    /// The sources a screen is allowed to ask. A row of a source that is off is dimmed and
-    /// never refreshed; at least one source is always on.
-    pub fn enabled(&self) -> Vec<ExchangeId> {
-        ExchangeId::ALL
-            .into_iter()
-            .filter(|exchange| self.is_enabled(*exchange))
-            .collect()
-    }
-
-    pub fn is_enabled(&self, exchange: ExchangeId) -> bool {
-        match exchange {
-            ExchangeId::Binance => self.binance,
-            ExchangeId::Okx => self.okx,
-            ExchangeId::UsStock => self.us_stock,
-            ExchangeId::CnStock => self.cn_stock,
-            ExchangeId::Index => self.indices,
-        }
-    }
-
-    pub fn set_enabled(&mut self, exchange: ExchangeId, on: bool) {
-        match exchange {
-            ExchangeId::Binance => self.binance = on,
-            ExchangeId::Okx => self.okx = on,
-            ExchangeId::UsStock => self.us_stock = on,
-            ExchangeId::CnStock => self.cn_stock = on,
-            ExchangeId::Index => self.indices = on,
-        }
     }
 
     pub fn refresh_index(&self) -> usize {

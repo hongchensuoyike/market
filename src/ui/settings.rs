@@ -1,11 +1,10 @@
-//! Settings: language, appearance, price colours, refresh rhythm, exchanges and about.
+//! Settings: language, appearance, price colours, refresh rhythm and about.
 
 use rune::tok::motion;
 use rune::{Align, El, col, row, text};
-use rune_kit::{Kit, SegmentedControl, Slider, Switch};
+use rune_kit::{Kit, SegmentedControl, Slider};
 
 use crate::app::State;
-use crate::model::ExchangeId;
 use crate::theme::{AppTheme, metrics};
 use crate::ui;
 
@@ -78,29 +77,6 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
         .build(&k),
     );
 
-    // Every source in one list: the pairs' two venues, then the two share markets. The last
-    // one on is locked, so a page can always quote something.
-    let enabled = s.prefs.enabled().len();
-    let mut sources: Vec<El> = Vec::new();
-    for exchange in ExchangeId::ALL {
-        let checked = s.prefs.is_enabled(exchange);
-        if !sources.is_empty() {
-            sources.push(ui::divider(t));
-        }
-        sources.push(exchange_row(
-            t,
-            &k,
-            exchange_key(exchange),
-            exchange.name(),
-            checked,
-            checked && enabled == 1,
-            move |s: &mut State| s.toggle_exchange(exchange),
-        ));
-    }
-    let exchanges = ui::card(t)
-        .key("settings/exchanges")
-        .children(sources);
-
     let about = ui::card(t)
         .key("settings/about")
         .child(
@@ -162,8 +138,6 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
         updown,
         ui::section(t, crate::t!("settings.refresh")),
         refresh,
-        ui::section(t, crate::t!("settings.exchanges")),
-        exchanges,
         ui::section(t, crate::t!("settings.about")),
         about,
         danger,
@@ -334,50 +308,5 @@ where
         .motion(motion::SNAPPY)
         .on_press(on)
         .child(text(glyph.to_string()).font(ui::CAPTION).color(t.text))
-}
-
-/// The switch's own key, one per source and stable across builds.
-fn exchange_key(exchange: ExchangeId) -> &'static str {
-    match exchange {
-        ExchangeId::Binance => "settings/binance",
-        ExchangeId::Okx => "settings/okx",
-        ExchangeId::UsStock => "settings/us-stock",
-        ExchangeId::CnStock => "settings/cn-stock",
-        ExchangeId::Index => "settings/index",
-    }
-}
-
-fn exchange_row<F>(
-    t: &AppTheme,
-    k: &rune_kit::Kit,
-    key: &'static str,
-    label: &'static str,
-    checked: bool,
-    locked: bool,
-    on: F,
-) -> El
-where
-    F: Fn(&mut State) + 'static,
-{
-    row()
-        .key(key)
-        .w_full()
-        .min_h(40.0)
-        .gap(metrics::PAD)
-        .center_y()
-        .child(
-            text(label)
-                .font(ui::BODY)
-                .color(t.text)
-                .grow(1.0),
-        )
-        .child(
-            Switch::new(checked)
-                .label(label)
-                .hide_label()
-                .disabled(locked)
-                .on_toggle(on)
-                .build(k),
-        )
 }
 

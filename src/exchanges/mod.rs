@@ -64,19 +64,20 @@ impl Registry {
         let _ = self.okx.instruments();
     }
 
-    pub fn search(&self, query: &str, enabled: &[ExchangeId]) -> SearchOutcome {
+    /// Every source is asked: the app has no per-source switch.
+    pub fn search(&self, query: &str) -> SearchOutcome {
         let mut out = SearchOutcome::default();
-        for exchange in enabled {
+        for exchange in ExchangeId::ALL {
             let result = match exchange {
                 ExchangeId::Binance => self.binance.search(query, 15),
                 ExchangeId::Okx => self.okx.search(query, 15),
                 ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index => {
-                    self.eastmoney.search(query, *exchange, 15)
+                    self.eastmoney.search(query, exchange, 15)
                 }
             };
             match result {
                 Ok(hits) => out.hits.extend(hits),
-                Err(error) => out.errors.push((*exchange, error)),
+                Err(error) => out.errors.push((exchange, error)),
             }
         }
         if out.hits.len() > 30 {
@@ -115,10 +116,10 @@ impl Registry {
         })
     }
 
-    pub fn feed(&self, rows: &[Watched], enabled: &[ExchangeId]) -> FeedOutcome {
+    pub fn feed(&self, rows: &[Watched]) -> FeedOutcome {
         let mut out = FeedOutcome::default();
-        for exchange in enabled {
-            let rows: Vec<Watched> = rows.iter().filter(|row| row.exchange == *exchange).cloned().collect();
+        for exchange in ExchangeId::ALL {
+            let rows: Vec<Watched> = rows.iter().filter(|row| row.exchange == exchange).cloned().collect();
             if rows.is_empty() {
                 continue;
             }
@@ -131,7 +132,7 @@ impl Registry {
             };
             match result {
                 Ok(quotes) => out.quotes.extend(quotes),
-                Err(error) => out.errors.push((*exchange, error)),
+                Err(error) => out.errors.push((exchange, error)),
             }
         }
         out

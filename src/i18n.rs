@@ -59,7 +59,6 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("settings.refresh_10", ["10s", "10 秒"]),
     ("settings.refresh_30", ["30s", "30 秒"]),
     ("settings.refresh_60", ["60s", "60 秒"]),
-    ("settings.exchanges", ["Exchanges", "交易所"]),
     ("settings.about", ["About", "关于"]),
     ("settings.version", ["Version {{version}}", "版本 {{version}}"]),
     ("settings.source", ["Prices from Binance, OKX and Eastmoney", "价格来自 Binance、OKX、东方财富"]),
