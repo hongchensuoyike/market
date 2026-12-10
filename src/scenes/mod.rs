@@ -182,27 +182,27 @@ fn fill_indices(s: &mut State) {
         NOW,
     );
     s.seed_quote(
+        Watched::listed(ExchangeId::Index, "0.399001", "399001", "深证成指"),
+        "11542.63",
+        0.71,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::listed(ExchangeId::Index, "100.NDX", "NDX", "纳斯达克"),
+        "20842.15",
+        0.36,
+        NOW,
+    );
+    s.seed_quote(
+        Watched::listed(ExchangeId::Index, "100.DJIA", "DJIA", "道琼斯"),
+        "44632.44",
+        -0.12,
+        NOW,
+    );
+    s.seed_quote(
         Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
         "10.27",
         -0.48,
-        NOW,
-    );
-    s.seed_quote(
-        Watched::listed(ExchangeId::Index, "1.000300", "000300", "沪深300"),
-        "4016.95",
-        0.53,
-        NOW,
-    );
-    s.seed_quote(
-        Watched::listed(ExchangeId::Index, "100.NDX100", "NDX100", "纳斯达克100"),
-        "26852.44",
-        0.60,
-        NOW,
-    );
-    s.seed_quote(
-        Watched::listed(ExchangeId::Index, "100.SPX", "SPX", "标普500"),
-        "7258.07",
-        0.01,
         NOW,
     );
 }

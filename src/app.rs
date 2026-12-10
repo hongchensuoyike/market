@@ -241,11 +241,11 @@ impl State {
         match self.screen {
             Screen::Watchlist => {
                 self.coin_icons
-                    .ensure(self.watched.iter().map(|row| row.base.as_str()), scale);
+                    .ensure(self.watched.iter().map(|row| row.badge()), scale);
             }
             Screen::Search => {
                 self.coin_icons
-                    .ensure(self.hits.iter().map(|hit| hit.base.as_str()), scale);
+                    .ensure(self.hits.iter().map(|hit| hit.badge()), scale);
             }
             Screen::Settings => {}
         }

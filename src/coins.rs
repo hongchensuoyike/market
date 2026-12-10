@@ -122,6 +122,13 @@ mod tests {
     }
 
     #[test]
+    fn index_names_resolve() {
+        for name in ["上证指数", "深证成指", "纳斯达克", "道琼斯"] {
+            assert!(asset(name).is_some(), "{name}");
+        }
+    }
+
+    #[test]
     fn multiplier_tickers_fall_back_to_the_coin() {
         assert_eq!(asset("1000PEPE"), asset("PEPE"));
         assert_eq!(asset("1MBABYDOGE"), asset("BABYDOGE"));

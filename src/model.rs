@@ -294,6 +294,11 @@ impl SearchHit {
         row_key(self.exchange, &self.symbol)
     }
 
+    /// The avatar key, the same one [`Watched::badge`] gives the row after an add.
+    pub fn badge(&self) -> &str {
+        if self.name.is_empty() { &self.base } else { &self.name }
+    }
+
     pub fn watched(&self) -> Watched {
         let mut row = Watched::new(
             self.exchange,
