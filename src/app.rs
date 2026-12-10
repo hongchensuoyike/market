@@ -1,4 +1,4 @@
-//! One state machine for the three tabs, the search sheet and the refresh loop.
+//! One state machine for the three tabs and the refresh loop.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -17,30 +17,8 @@ use crate::prefs::{self, Appearance, Prefs, UpDown, REFRESH_CHOICES};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Watchlist,
-    Markets,
+    Search,
     Settings,
-}
-
-/// Loading the market-cap ranking and resolving it against Binance's contract list.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum MarketsPhase {
-    #[default]
-    Idle,
-    Loading,
-    Ready,
-    Failed(FetchError),
-}
-
-/// The markets tab: the ranked rows and the quotes for exactly those pairs.
-#[derive(Clone, Debug, Default)]
-pub struct Markets {
-    pub rows: Vec<Watched>,
-    pub quotes: BTreeMap<String, Quote>,
-    pub feed: FeedState,
-    pub phase: MarketsPhase,
-    /// Whether the list stands off its own top. The bottom bar reads it: at rest the markets
-    /// slot opens search, scrolled it scrolls back instead.
-    pub scrolled: bool,
 }
 
 /// How many candles one K-line request asks for. Sixty bars is two months daily, about a
@@ -113,12 +91,10 @@ pub struct State {
     pub watched: Vec<Watched>,
     pub quotes: BTreeMap<String, Quote>,
     pub feed: FeedState,
-    pub markets: Markets,
     pub next_refresh: f64,
     /// The K-line modal, open over either list page. `None` when it is closed.
     pub chart: Option<ChartState>,
 
-    pub search_open: bool,
     pub query: TextEdit,
     /// The text the last search was started for. The kit's TextInput does not forward an
     /// input-change hook, so `tick` watches this instead.
@@ -141,8 +117,6 @@ pub struct State {
     registry: Arc<Registry>,
     search_job: Latest<SearchOutcome>,
     feed_job: Latest<FeedOutcome>,
-    market_rows_job: Latest<Result<Vec<Watched>, FetchError>>,
-    market_feed_job: Latest<FeedOutcome>,
     chart_job: Latest<ChartOutcome>,
 }
 
@@ -162,10 +136,8 @@ impl Default for State {
             prefs,
             quotes,
             feed: FeedState::Idle,
-            markets: Markets::default(),
             next_refresh: 0.0,
             chart: None,
-            search_open: false,
             query: TextEdit::new(""),
             last_query: String::new(),
             search_phase: SearchPhase::Idle,
@@ -180,8 +152,6 @@ impl Default for State {
             registry: exchanges::shared(),
             search_job: Latest::default().debounce(Duration::from_millis(250)),
             feed_job: Latest::default(),
-            market_rows_job: Latest::default(),
-            market_feed_job: Latest::default(),
             chart_job: Latest::default(),
         }
     }
@@ -192,8 +162,6 @@ impl State {
         self.coin_icons.set_waker(waker.clone());
         self.search_job.set_waker(waker.clone());
         self.feed_job.set_waker(waker.clone());
-        self.market_rows_job.set_waker(waker.clone());
-        self.market_feed_job.set_waker(waker.clone());
         self.chart_job.set_waker(waker);
     }
 
@@ -210,8 +178,6 @@ impl State {
     pub fn close(&mut self) {
         self.search_job.cancel();
         self.feed_job.cancel();
-        self.market_rows_job.cancel();
-        self.market_feed_job.cancel();
         self.chart_job.cancel();
         if !self.is_scene {
             self.persist_now();
@@ -231,16 +197,8 @@ impl State {
             self.apply_search(outcome);
             changed = true;
         }
-        if let Some(outcome) = self.market_rows_job.take() {
-            self.apply_market_rows(outcome, tx);
-            changed = true;
-        }
         if let Some(outcome) = self.feed_job.take() {
             self.apply_feed(outcome, clock, tx);
-            changed = true;
-        }
-        if let Some(outcome) = self.market_feed_job.take() {
-            self.apply_market_feed(outcome, clock, tx);
             changed = true;
         }
         if let Some(outcome) = self.chart_job.take() {
@@ -253,28 +211,15 @@ impl State {
             self.coin_icons.settle();
         }
 
-        let live = !self.is_scene;
-        // A modal over the page hides both lists, so the chart or the search sheet stops the
-        // refresh loop the same way an invisible tab does.
-        let visible = live && !self.search_open && self.chart.is_none();
-        let (active, loading) = match self.screen {
-            Screen::Watchlist => (
-                visible && !self.watched.is_empty(),
-                matches!(self.feed, FeedState::Loading),
-            ),
-            Screen::Markets => (
-                visible && !self.markets.rows.is_empty(),
-                matches!(self.markets.feed, FeedState::Loading),
-            ),
-            Screen::Settings => (false, false),
-        };
-        if active && !loading {
+        // Only the watchlist has a feed, and a chart over it hides the list, so the modal
+        // stops the refresh loop the way an invisible tab does.
+        let active = !self.is_scene
+            && self.screen == Screen::Watchlist
+            && self.chart.is_none()
+            && !self.watched.is_empty();
+        if active && !matches!(self.feed, FeedState::Loading) {
             if clock >= self.next_refresh {
-                if self.screen == Screen::Markets {
-                    self.start_market_feed(clock, tx);
-                } else {
-                    self.start_feed(clock, tx);
-                }
+                self.start_feed(clock, tx);
                 changed = true;
             } else {
                 tx.wake_at(self.next_refresh);
@@ -291,15 +236,11 @@ impl State {
                 self.coin_icons
                     .ensure(self.watched.iter().map(|row| row.base.as_str()), scale);
             }
-            Screen::Markets => {
+            Screen::Search => {
                 self.coin_icons
-                    .ensure(self.markets.rows.iter().map(|row| row.base.as_str()), scale);
+                    .ensure(self.hits.iter().map(|hit| hit.base.as_str()), scale);
             }
             Screen::Settings => {}
-        }
-        if self.search_open {
-            self.coin_icons
-                .ensure(self.hits.iter().map(|hit| hit.base.as_str()), scale);
         }
     }
 
@@ -333,53 +274,6 @@ impl State {
         tx.wake_at(self.next_refresh);
     }
 
-    /// Resolve the cached ranking into Binance pairs, then quote them straight away.
-    fn apply_market_rows(&mut self, outcome: Result<Vec<Watched>, FetchError>, tx: &mut Tx) {
-        match outcome {
-            Ok(rows) => {
-                self.markets.rows = rows;
-                self.markets.phase = MarketsPhase::Ready;
-                self.markets.feed = FeedState::Idle;
-                self.markets
-                    .quotes
-                    .retain(|key, _| self.markets.rows.iter().any(|row| row.key() == *key));
-                self.next_refresh = 0.0;
-                tx.request_poll();
-            }
-            Err(error) => {
-                self.markets.phase = MarketsPhase::Failed(error);
-                self.markets.feed = FeedState::Idle;
-            }
-        }
-    }
-
-    /// The markets page is Binance-only by definition, so it asks Binance even when the
-    /// watchlist's exchange switch has it off.
-    fn start_market_feed(&mut self, clock: f64, tx: &mut Tx) {
-        let rows = self.markets.rows.clone();
-        let registry = self.registry.clone();
-        self.markets.feed = FeedState::Loading;
-        self.market_feed_job
-            .request(rows, move |rows| registry.feed(&rows, &[ExchangeId::Binance]));
-        self.next_refresh = clock + self.prefs.refresh_secs as f64;
-        tx.wake_at(self.next_refresh);
-    }
-
-    fn apply_market_feed(&mut self, outcome: FeedOutcome, clock: f64, tx: &mut Tx) {
-        for (key, quote) in outcome.quotes {
-            self.markets.quotes.insert(key, quote);
-        }
-        let interval = self.prefs.refresh_secs as f64;
-        if outcome.errors.is_empty() {
-            self.markets.feed = FeedState::Ready;
-            self.next_refresh = clock + interval;
-        } else {
-            self.next_refresh = clock + (interval * 2.0).min(60.0);
-            self.markets.feed = FeedState::Partial(outcome.errors);
-        }
-        tx.wake_at(self.next_refresh);
-    }
-
     pub fn refresh_now(&mut self, tx: &mut Tx) {
         self.next_refresh = 0.0;
         tx.request_poll();
@@ -391,65 +285,30 @@ impl State {
         if self.dismiss_swipe() {
             return;
         }
-        // The search page stands in for the tab that opened it, so a tab press leaves it,
-        // including the press on that same tab.
-        if self.search_open {
-            self.close_search();
-        }
         if self.screen == screen {
             // A press on the tab of the page already on screen is that page's own gesture:
-            // the watchlist returns to its first row and asks for fresh quotes, and settings
-            // returns to its first card. The markets slot is an action of its own there, so a
-            // tab press on that page has nothing left to do.
+            // the watchlist returns to its first row and asks for fresh quotes, search
+            // returns to its first result and the field, and settings returns to its first
+            // card.
             match screen {
                 Screen::Watchlist => self.watchlist_top(tx),
+                Screen::Search => self.search_top(tx),
                 Screen::Settings => Self::settings_top(tx),
-                Screen::Markets => {}
             }
             return;
         }
         self.screen = screen;
+        // The search page exists to be typed into: entering it puts the caret in the field
+        // (and raises the keyboard on a phone). The feed pages have nothing to focus.
         match screen {
+            Screen::Search => tx.focus("search/input", false),
             Screen::Watchlist => {
+                // Coming back to the watchlist asks for a fresh set of quotes right away.
                 self.next_refresh = 0.0;
                 tx.request_poll();
             }
-            Screen::Markets => self.reload_markets(tx),
             Screen::Settings => {}
         }
-    }
-
-    /// Entering the markets tab: keep the ranking if it already resolved, otherwise ask for it.
-    pub fn reload_markets(&mut self, tx: &mut Tx) {
-        self.next_refresh = 0.0;
-        if self.markets.rows.is_empty() {
-            self.load_market_rows(tx);
-        } else {
-            tx.request_poll();
-        }
-    }
-
-    fn load_market_rows(&mut self, tx: &mut Tx) {
-        if self.is_scene || matches!(self.markets.phase, MarketsPhase::Loading) {
-            return;
-        }
-        self.markets.phase = MarketsPhase::Loading;
-        let registry = self.registry.clone();
-        self.market_rows_job.request((), move |_| registry.market_rows());
-        tx.request_poll();
-    }
-
-    /// Whether the markets list stands scrolled off its own top, so its bottom-bar slot offers
-    /// the way back instead of search. A page with no rows has no scroll to undo.
-    pub fn markets_scrolled(&self) -> bool {
-        self.markets.scrolled && !self.markets.rows.is_empty()
-    }
-
-    /// The markets slot in the bottom bar once the list is scrolled off its top. It reports
-    /// itself at the top straight away, so the slot offers search while the glide runs.
-    pub fn scroll_markets_top(&mut self, tx: &mut Tx) {
-        self.markets.scrolled = false;
-        tx.scroll_to_y("body", 0.0);
     }
 
     /// The bottom bar's watchlist slot while that tab is already on screen: back to the
@@ -459,31 +318,20 @@ impl State {
         self.refresh_now(tx);
     }
 
+    /// The bottom bar's search slot while that page is already on screen: back to the first
+    /// result and the field again. The page has no feed, so this is the scroll and focus alone.
+    pub fn search_top(&mut self, tx: &mut Tx) {
+        tx.scroll_to_y("search/body", 0.0);
+        tx.focus("search/input", false);
+    }
+
     /// The bottom bar's settings slot while that tab is already on screen: back to the first
     /// card. The page has no feed, so this is the scroll alone.
     pub fn settings_top(tx: &mut Tx) {
         tx.scroll_to_y("body", 0.0);
     }
 
-    pub fn open_search(&mut self) {
-        self.search_open = true;
-        self.query = TextEdit::new("");
-        self.last_query.clear();
-        self.hits.clear();
-        self.search_errors.clear();
-        self.search_phase = SearchPhase::Idle;
-    }
-
-    pub fn close_search(&mut self) {
-        self.search_open = false;
-        self.query = TextEdit::new("");
-        self.last_query.clear();
-        self.hits.clear();
-        self.search_errors.clear();
-        self.search_phase = SearchPhase::Idle;
-    }
-
-    /// Open the K-line modal on a row and ask for the daily series. Used by both list pages.
+    /// Open the K-line modal on a row and ask for the daily series.
     pub fn open_chart(&mut self, row: Watched) {
         // The first press outside an open tray only hides it; the row under the finger must
         // not also open its chart.
@@ -638,7 +486,7 @@ impl State {
         self.add(hit.watched());
     }
 
-    /// Add a markets row. The new row goes to the top of the watchlist.
+    /// Add a row. The new row goes to the top of the watchlist.
     pub fn add(&mut self, row: Watched) {
         let key = row.key();
         if self.watched.iter().any(|watched| watched.key() == key) {
@@ -884,12 +732,6 @@ impl State {
         feed_error(&self.feed, self.prefs.enabled().len())
     }
 
-    /// The markets tab is Binance-only by definition, so one source failing is every source
-    /// failing there.
-    pub fn markets_feed_error(&self) -> Option<String> {
-        feed_error(&self.markets.feed, 1)
-    }
-
     pub fn up_color(&self) -> bool {
         matches!(self.prefs.up_down, UpDown::RedUp)
     }
@@ -925,9 +767,7 @@ impl State {
         self.watched.clear();
         self.quotes.clear();
         self.feed = FeedState::Idle;
-        self.markets = Markets::default();
         self.chart = None;
-        self.search_open = false;
         self.query = TextEdit::new("");
         self.last_query.clear();
         self.hits.clear();
@@ -937,20 +777,6 @@ impl State {
         self.reorder = None;
         self.mobile = cfg!(any(target_os = "android", target_os = "ios"));
         self.next_refresh = 0.0;
-    }
-
-    pub fn seed_market(&mut self, row: Watched, last: &str, change: f64, at: i64) {
-        self.markets.quotes.insert(
-            row.key(),
-            Quote {
-                last: last.into(),
-                change_pct: Some(change),
-                high: None,
-                low: None,
-                at_ms: at,
-            },
-        );
-        self.markets.rows.push(row);
     }
 
     pub fn seed_quote(&mut self, row: Watched, last: &str, change: f64, at: i64) {

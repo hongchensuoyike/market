@@ -46,23 +46,6 @@ pub fn watch(size: f32, color: Color) -> El {
     glyph(&WATCH, size, color)
 }
 
-const TREND: Icon = mark!(
-    "trend",
-    r#"<path d="M3.6 16.6 9.1 10.9l3.6 3.4 7.7-8.1"/><path d="M15.7 6.2h4.7v4.7"/>"#
-);
-pub fn trend(size: f32, color: Color) -> El {
-    glyph(&TREND, size, color)
-}
-
-const ARROW_UP: Icon = mark!(
-    "arrow-up",
-    r#"<path d="M12 19.4V5"/><path d="M5.6 11.4 12 5l6.4 6.4"/>"#
-);
-/// The way back to the top of a list.
-pub fn arrow_up(size: f32, color: Color) -> El {
-    glyph(&ARROW_UP, size, color)
-}
-
 /// The same star, filled: a pair already on the watchlist.
 const WATCH_FILLED: Icon = Icon::svg(
     "watch-filled",

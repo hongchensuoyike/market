@@ -20,19 +20,15 @@ pub const SCENES: &[Scene] = &[
     ("watchlist-zh", watchlist_zh),
     ("watchlist-stocks", watchlist_stocks),
     ("watchlist-indices", watchlist_indices),
-    ("markets", markets),
-    ("markets-loading", markets_loading),
-    ("markets-error", markets_error),
-    ("markets-zh", markets_zh),
     ("chart", chart),
     ("chart-hover", chart_hover),
     ("chart-year", chart_year),
-    ("chart-markets", chart_markets),
     ("chart-zh", chart_zh),
     ("chart-stocks", chart_stocks),
     ("chart-loading", chart_loading),
     ("chart-failed", chart_failed),
     ("search", search),
+    ("search-idle", search_idle),
     ("search-empty", search_empty),
     ("search-stocks", search_stocks),
     ("search-loading", search_loading),
@@ -174,68 +170,6 @@ fn error(s: &mut State) {
     ]);
 }
 
-const MARKET_ROWS: &[(&str, &str, &str, f64)] = &[
-    ("BTCUSDT", "BTC", "50100.82000000", 5.62),
-    ("ETHUSDT", "ETH", "1490.86000000", 3.59),
-    ("BNBUSDT", "BNB", "455.31000000", 1.91),
-    ("XRPUSDT", "XRP", "0.81420000", 3.11),
-    ("SOLUSDT", "SOL", "62.02000000", 3.74),
-    ("TRXUSDT", "TRX", "0.27190000", 1.06),
-    ("DOGEUSDT", "DOGE", "0.08742000", 0.62),
-    ("USDCUSDT", "USDC", "0.99990000", 0.02),
-    ("ADAUSDT", "ADA", "0.13027000", 1.03),
-    ("LINKUSDT", "LINK", "7.44000000", 1.63),
-    ("BCHUSDT", "BCH", "187.18000000", -0.07),
-    ("AVAXUSDT", "AVAX", "5.76000000", 1.19),
-    ("SUIUSDT", "SUI", "0.59500000", 0.41),
-    ("LTCUSDT", "LTC", "35.67000000", 1.08),
-    ("DOTUSDT", "DOT", "0.53280000", 0.46),
-    ("UNIUSDT", "UNI", "3.90000000", 0.34),
-    ("PEPEUSDT", "PEPE", "0.00000366", -2.95),
-    ("SHIBUSDT", "SHIB", "0.00000331", 0.28),
-];
-
-fn fill_markets(s: &mut State) {
-    for (symbol, base, last, change) in MARKET_ROWS {
-        s.seed_market(
-            Watched::new(ExchangeId::Binance, *symbol, *base, "USDT"),
-            last,
-            *change,
-            NOW,
-        );
-    }
-    s.markets.phase = crate::app::MarketsPhase::Ready;
-    s.markets.feed = FeedState::Ready;
-}
-
-fn markets(s: &mut State) {
-    i18n::set_locale(0);
-    s.scene_state();
-    s.screen = crate::app::Screen::Markets;
-    fill_markets(s);
-}
-
-fn markets_zh(s: &mut State) {
-    i18n::set_locale(1);
-    s.scene_state();
-    s.screen = crate::app::Screen::Markets;
-    fill_markets(s);
-}
-
-fn markets_loading(s: &mut State) {
-    i18n::set_locale(0);
-    s.scene_state();
-    s.screen = crate::app::Screen::Markets;
-    s.markets.phase = crate::app::MarketsPhase::Loading;
-}
-
-fn markets_error(s: &mut State) {
-    i18n::set_locale(0);
-    s.scene_state();
-    s.screen = crate::app::Screen::Markets;
-    s.markets.phase = crate::app::MarketsPhase::Failed(FetchError::Timeout);
-}
-
 /// Sixty deterministic candles around `base`, oldest first: an offline series that still
 /// exercises both colours and a full price range.
 fn chart_candles(base: f32) -> Vec<Candle> {
@@ -347,14 +281,6 @@ fn chart_year(s: &mut State) {
     }
 }
 
-fn chart_markets(s: &mut State) {
-    i18n::set_locale(0);
-    s.scene_state();
-    s.screen = crate::app::Screen::Markets;
-    fill_markets(s);
-    s.seed_chart(btc(), Interval::Month, chart_candles(49_856.41));
-}
-
 fn chart_loading(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
@@ -378,9 +304,7 @@ fn chart_failed(s: &mut State) {
 fn search(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
-    // Search opens from the markets tab and the bar says so while it is open.
-    s.screen = crate::app::Screen::Markets;
-    s.open_search();
+    s.screen = crate::app::Screen::Search;
     s.set_scene_query("BTC");
     s.search_phase = SearchPhase::Ready;
     s.add(Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"));
@@ -391,11 +315,17 @@ fn search(s: &mut State) {
     ];
 }
 
+/// The page as the tab first shows it: the field empty, nothing asked yet.
+fn search_idle(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    s.screen = crate::app::Screen::Search;
+}
+
 fn search_empty(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
-    s.screen = crate::app::Screen::Markets;
-    s.open_search();
+    s.screen = crate::app::Screen::Search;
     s.set_scene_query("ZZZZ");
     s.search_phase = SearchPhase::Ready;
 }
@@ -404,7 +334,7 @@ fn search_empty(s: &mut State) {
 fn search_stocks(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
-    s.open_search();
+    s.screen = crate::app::Screen::Search;
     s.set_scene_query("b");
     s.search_phase = SearchPhase::Ready;
     s.hits = vec![
@@ -442,8 +372,7 @@ fn search_stocks(s: &mut State) {
 fn search_loading(s: &mut State) {
     i18n::set_locale(0);
     s.scene_state();
-    s.screen = crate::app::Screen::Markets;
-    s.open_search();
+    s.screen = crate::app::Screen::Search;
     s.set_scene_query("BTC");
     s.search_phase = SearchPhase::Loading;
 }

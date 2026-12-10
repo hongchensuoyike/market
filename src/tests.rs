@@ -128,15 +128,15 @@ fn the_bottom_tabs_switch_screens_in_a_fixed_order() {
     rt.settle_all();
 
     let (watch_x, _) = rt.find("menu/watchlist").unwrap();
-    let (markets_x, _) = rt.find("menu/markets").unwrap();
+    let (search_x, _) = rt.find("menu/search").unwrap();
     let (settings_x, _) = rt.find("menu/settings").unwrap();
     assert!(
-        watch_x < markets_x && markets_x < settings_x,
-        "markets sits between watchlist and settings: {watch_x}, {markets_x}, {settings_x}"
+        watch_x < search_x && search_x < settings_x,
+        "search sits between watchlist and settings: {watch_x}, {search_x}, {settings_x}"
     );
 
     for (key, screen) in [
-        ("menu/markets", crate::app::Screen::Markets),
+        ("menu/search", crate::app::Screen::Search),
         ("menu/settings", crate::app::Screen::Settings),
         ("menu/watchlist", crate::app::Screen::Watchlist),
     ] {
@@ -150,11 +150,11 @@ fn the_bottom_tabs_switch_screens_in_a_fixed_order() {
 }
 
 #[test]
-fn adding_from_search_keeps_the_sheet_open() {
+fn adding_from_search_keeps_the_page_open() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
-    state.open_search();
+    state.screen = crate::app::Screen::Search;
     state.query = rune::TextEdit::new("BTC");
     state.hits = vec![crate::model::SearchHit {
         exchange: ExchangeId::Binance,
@@ -187,7 +187,11 @@ fn adding_from_search_keeps_the_sheet_open() {
     rt.frame(1.0 / 60.0);
     rt.settle_all();
 
-    assert!(rt.state.search_open, "the sheet stays open to add more");
+    assert_eq!(
+        rt.state.screen,
+        crate::app::Screen::Search,
+        "the page stays open to add more"
+    );
     assert_eq!(rt.state.watched.len(), 1);
     assert_eq!(rt.state.watched[0].key(), "binance/BTCUSDT");
 
@@ -717,10 +721,10 @@ fn right_clicking_a_row_offers_delete() {
 }
 
 #[test]
-fn the_search_sheet_closes_with_escape() {
+fn escape_leaves_the_search_page_for_the_watchlist() {
     let mut state = crate::app::State::default();
     state.scene_state();
-    state.open_search();
+    state.screen = crate::app::Screen::Search;
     let mut rt = rune::Runtime::new(
         state,
         crate::view::view,
@@ -732,7 +736,8 @@ fn the_search_sheet_closes_with_escape() {
     rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert!(!rt.state.search_open);
+    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
+    assert!(rt.find("search/page").is_none(), "the page is gone");
 }
 
 #[test]
@@ -752,13 +757,6 @@ fn live_apis_answer() {
     for (_, quote) in feed.quotes {
         assert!(!quote.last.is_empty());
     }
-    let markets = registry.market_rows().unwrap();
-    assert!(markets.len() >= 80, "markets: {}", markets.len());
-    assert!(markets.iter().all(|row| row.exchange == ExchangeId::Binance));
-    let feed = registry.feed(&markets, &[ExchangeId::Binance]);
-    assert!(feed.errors.is_empty(), "markets feed: {:?}", feed.errors);
-    assert!(feed.quotes.len() + 2 >= markets.len(), "quotes: {}", feed.quotes.len());
-
     // One daily series per exchange, oldest first.
     let interval = crate::model::Interval::Day;
     let binance = registry.candles(ExchangeId::Binance, "BTCUSDT", interval, 60);
@@ -798,7 +796,7 @@ fn live_apis_answer() {
 fn typing_in_the_search_field_starts_a_search() {
     let mut state = crate::app::State::default();
     state.scene_state();
-    state.open_search();
+    state.screen = crate::app::Screen::Search;
     let mut rt = rune::Runtime::new(
         state,
         crate::view::view,
@@ -868,13 +866,13 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
     let [_, _, _, row_h] = rt.presented("row/binance/BTCUSDT").unwrap().0;
     assert_eq!(row_h, 84.0, "row height");
 
-    // No tab carries a title band: markets and settings both start with their content.
-    rt.update(|s: &mut crate::app::State, _| s.screen = crate::app::Screen::Markets);
+    // No tab carries a title band: settings and search both start with their content.
+    rt.update(|s: &mut crate::app::State, _| s.screen = crate::app::Screen::Search);
     rt.frame(0.0);
     rt.settle_all();
     assert!(
-        rt.presented("markets/header").is_none(),
-        "the markets tab has no title band either"
+        rt.presented("search/header").is_none(),
+        "the search tab has no title band either"
     );
     rt.update(|s: &mut crate::app::State, _| s.screen = crate::app::Screen::Settings);
     rt.frame(0.0);
@@ -1035,56 +1033,11 @@ fn layout_values_clamp_to_their_range() {
 }
 
 #[test]
-fn the_markets_page_lists_ranked_pairs_and_adds_from_the_row() {
+fn the_search_tab_is_a_page_with_the_bar_and_a_tab_leaves_it() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
-    state.screen = crate::app::Screen::Markets;
-    state.seed_market(
-        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
-        "50100.82000000",
-        5.62,
-        1_800_000_000_000,
-    );
-    state.seed_market(
-        Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"),
-        "1490.86000000",
-        3.59,
-        1_800_000_000_000,
-    );
-    state.markets.phase = crate::app::MarketsPhase::Ready;
-    state.markets.feed = crate::app::FeedState::Ready;
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let btc_y = rt.presented("markets/row/binance/BTCUSDT").unwrap().0[1];
-    let eth_y = rt.presented("markets/row/binance/ETHUSDT").unwrap().0[1];
-    assert!(btc_y < eth_y, "rank order is top to bottom: {btc_y} < {eth_y}");
-
-    let (x, y) = rt.find("markets/add/binance/ETHUSDT").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-
-    assert_eq!(rt.state.screen, crate::app::Screen::Markets);
-    assert_eq!(rt.state.watched.len(), 1);
-    assert_eq!(rt.state.watched[0].key(), "binance/ETHUSDT");
-}
-
-#[test]
-fn the_markets_page_opens_the_search_sheet() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    state.screen = crate::app::Screen::Markets;
-    state.seed_market(
+    state.seed_quote(
         Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
         "50100.82000000",
         5.62,
@@ -1099,45 +1052,19 @@ fn the_markets_page_opens_the_search_sheet() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let (x, y) = rt.find("menu/markets-action").unwrap();
+    let (x, y) = rt.find("menu/search").unwrap();
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert!(rt.state.search_open);
+    assert_eq!(rt.state.screen, crate::app::Screen::Search);
     assert!(rt.presented("search/page").is_some());
-}
-
-#[test]
-fn the_search_page_keeps_the_bottom_bar_and_a_tab_leaves_it() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    state.screen = crate::app::Screen::Markets;
-    state.seed_market(
-        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
-        "50100.82000000",
-        5.62,
-        1_800_000_000_000,
+    assert!(
+        rt.presented("search/input").is_some(),
+        "the field is the page header"
     );
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
 
-    let (x, y) = rt.find("menu/markets-action").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert!(rt.state.search_open);
-
-    // The bar is part of the search page: it closes the page, and its slots are plain tabs
-    // while the search page stands in for the tab that opened it.
+    // The bar is part of the page, which runs to its bottom edge.
     let [_, page_y, _, page_h] = rt.presented("search/page").unwrap().0;
     let [_, menu_y, _, menu_h] = rt.presented("menu").unwrap().0;
     assert!(
@@ -1146,41 +1073,50 @@ fn the_search_page_keeps_the_bottom_bar_and_a_tab_leaves_it() {
         page_y + page_h,
         menu_y + menu_h
     );
-    assert!(rt.find("menu/markets").is_some(), "the slot is a tab here");
-    assert!(rt.find("menu/markets-action").is_none());
 
-    let (mx, my) = rt.find("menu/markets").unwrap();
-    rt.pointer_down(mx, my);
-    rt.pointer_up(mx, my);
+    // A tab press leaves the page: search is a place, not a layer over the list.
+    let (wx, wy) = rt.find("menu/watchlist").unwrap();
+    rt.pointer_down(wx, wy);
+    rt.pointer_up(wx, wy);
     rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert!(!rt.state.search_open, "a tab press leaves the search page");
-    assert_eq!(rt.state.screen, crate::app::Screen::Markets);
-    assert!(
-        rt.find("menu/markets-action").is_some(),
-        "and the slot is the markets action again"
-    );
+    assert_eq!(rt.state.screen, crate::app::Screen::Watchlist);
+    assert!(rt.find("search/page").is_none(), "the page is gone");
 }
 
 #[test]
-fn the_markets_slot_turns_from_search_into_back_to_top() {
+fn a_phone_search_page_keeps_the_field_under_the_status_band() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
-    state.screen = crate::app::Screen::Markets;
-    for i in 0..40 {
-        state.seed_market(
-            Watched::new(
-                ExchangeId::Binance,
-                format!("C{i}USDT"),
-                format!("C{i}"),
-                "USDT",
-            ),
-            "1.23",
-            1.5,
-            1_800_000_000_000,
-        );
-    }
+    state.mobile = true;
+    state.screen = crate::app::Screen::Search;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 844.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.set_safe_area([30.0, 0.0, 34.0, 0.0]);
+    rt.frame(0.0);
+    rt.settle_all();
+
+    // The field is the page's fixed header, so the phone-top setting is the page's own
+    // padding: 50 pt plus the 7 pt that centres the 42 pt field in its 56 pt row.
+    let y = rt.presented("search/input").unwrap().0[1];
+    assert!(
+        (y - (crate::prefs::DEFAULT_PHONE_TOP_PAD as f32 + 7.0)).abs() < 1.0,
+        "the field starts under the phone-top band: {y}"
+    );
+    let [_, menu_y, _, menu_h] = rt.presented("menu").unwrap().0;
+    assert_eq!(menu_y + menu_h, 844.0, "the bar is flush with the bottom edge");
+}
+
+#[test]
+fn the_search_tab_puts_the_caret_in_the_field() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
     let mut rt = rune::Runtime::new(
         state,
         crate::view::view,
@@ -1189,33 +1125,69 @@ fn the_markets_slot_turns_from_search_into_back_to_top() {
     );
     rt.frame(0.0);
     rt.settle_all();
-    assert!(!rt.state.markets.scrolled, "the list starts at its top");
-    assert!(
-        rt.find("menu/markets-action").is_some(),
-        "the slot is the search control"
-    );
-    let top_y = rt.presented("markets/row/binance/C0USDT").unwrap().0[1];
 
-    // Scroll the list down: the same slot offers the way back.
-    rt.wheel(195.0, 400.0, -600.0);
+    let (x, y) = rt.find("menu/search").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+
+    // Typing reaches the field without a second tap on it.
+    rt.paste("BTC");
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.query.text, "BTC");
+}
+
+#[test]
+fn the_search_tab_returns_to_the_first_result() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Search;
+    state.query = rune::TextEdit::new("C");
+    state.search_phase = crate::app::SearchPhase::Ready;
+    state.hits = (0..30)
+        .map(|i| crate::model::SearchHit {
+            exchange: ExchangeId::Binance,
+            symbol: format!("C{i}USDT"),
+            base: format!("C{i}"),
+            quote: "USDT".into(),
+            name: String::new(),
+        })
+        .collect();
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    let top_y = rt.presented("search/hit/binance/C0USDT").unwrap().0[1];
+
+    // The results scroll: the first hit leaves the viewport.
+    rt.wheel(195.0, 500.0, -600.0);
     for _ in 0..20 {
         rt.frame(1.0 / 60.0);
     }
     rt.settle_all();
-    assert!(rt.state.markets.scrolled, "a scrolled list swaps the slot");
+    let scrolled_y = rt.presented("search/hit/binance/C0USDT").unwrap().0[1];
+    assert!(
+        scrolled_y < top_y - 100.0,
+        "the wheel scrolled the results: {scrolled_y} vs {top_y}"
+    );
 
-    let (x, y) = rt.find("menu/markets-action").unwrap();
+    // A press on the tab already on screen is the page's gesture: back to the first result.
+    let (x, y) = rt.find("menu/search").unwrap();
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
-    for _ in 0..30 {
-        rt.frame(1.0 / 60.0);
-    }
+    rt.frame(1.0 / 60.0);
     rt.settle_all();
-    assert!(!rt.state.markets.scrolled, "the slot scrolled the list back");
-    let back_y = rt.presented("markets/row/binance/C0USDT").unwrap().0[1];
+    assert_eq!(rt.state.screen, crate::app::Screen::Search);
+    let back_y = rt.presented("search/hit/binance/C0USDT").unwrap().0[1];
     assert!(
         (back_y - top_y).abs() < 1.0,
-        "the first row is back where it started: {back_y} vs {top_y}"
+        "the first result is back where it started: {back_y} vs {top_y}"
     );
 }
 
@@ -1327,44 +1299,6 @@ fn the_settings_tab_returns_to_the_first_card() {
 }
 
 #[test]
-fn the_ranking_keeps_market_cap_order_and_one_row_per_ticker() {
-    let json = r#"[
-      {"symbol":"eth","market_cap_rank":2},
-      {"symbol":"btc","market_cap_rank":1},
-      {"symbol":"wbtc","market_cap_rank":99},
-      {"symbol":"BTC","market_cap_rank":100}
-    ]"#;
-    let rank = crate::exchanges::coingecko::parse_rank(json).unwrap();
-    assert_eq!(rank, vec!["BTC", "ETH", "WBTC"]);
-}
-
-#[test]
-fn the_markets_rows_skip_coins_binance_does_not_trade_against_usdt() {
-    use crate::exchanges::binance::Instrument;
-    let rank: Vec<String> = ["USDT", "BTC", "NOPE", "ETH"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let instruments = vec![
-        Instrument {
-            symbol: "BTCUSDT".into(),
-            base: "BTC".into(),
-            quote: "USDT".into(),
-            decimals: 2,
-        },
-        Instrument {
-            symbol: "ETHBTC".into(),
-            base: "ETH".into(),
-            quote: "BTC".into(),
-            decimals: 8,
-        },
-    ];
-    let rows = crate::exchanges::rows_from_rank(&rank, &instruments, 10);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].symbol, "BTCUSDT");
-}
-
-#[test]
 fn volume_uses_one_compact_unit_and_keeps_small_values_exact() {
     assert_eq!(crate::model::format_volume("1234.56780000"), "1.23K");
     assert_eq!(crate::model::format_volume("2500000"), "2.50M");
@@ -1472,47 +1406,6 @@ fn tapping_a_watchlist_row_opens_the_chart_modal() {
         "the panel is drawn over the list"
     );
     assert!(rt.state.swipe.open_row().is_none(), "a tap is not a swipe");
-}
-
-#[test]
-fn tapping_a_markets_row_opens_the_chart_modal_and_the_add_star_still_adds() {
-    crate::i18n::set_locale(0);
-    let mut state = crate::app::State::default();
-    state.scene_state();
-    state.screen = crate::app::Screen::Markets;
-    state.seed_market(
-        Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"),
-        "1490.86000000",
-        3.59,
-        1_800_000_000_000,
-    );
-    state.markets.phase = crate::app::MarketsPhase::Ready;
-    let mut rt = rune::Runtime::new(
-        state,
-        crate::view::view,
-        (390.0, 876.0),
-        rune::Env { system_dark: true, scale: 2.0 },
-    );
-    rt.frame(0.0);
-    rt.settle_all();
-
-    let (ax, ay) = rt.find("markets/add/binance/ETHUSDT").unwrap();
-    rt.pointer_down(ax, ay);
-    rt.pointer_up(ax, ay);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_eq!(rt.state.watched.len(), 1, "the star adds");
-    assert!(rt.state.chart.is_none(), "the star does not open the chart");
-
-    let (x, y) = rt.find("markets/content/binance/ETHUSDT").unwrap();
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_eq!(
-        rt.state.chart.as_ref().map(|c| c.row.key()),
-        Some("binance/ETHUSDT".to_string())
-    );
 }
 
 #[test]
@@ -1652,20 +1545,7 @@ fn every_list_row_leads_with_the_coin_avatar() {
     assert_avatar(&rt, "watchlist/icon/binance/BTCUSDT");
 
     rt.update(|s: &mut crate::app::State, _| {
-        s.screen = crate::app::Screen::Markets;
-        s.seed_market(
-            Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"),
-            "1490.86000000",
-            3.59,
-            1_800_000_000_000,
-        );
-    });
-    rt.frame(1.0 / 60.0);
-    rt.settle_all();
-    assert_avatar(&rt, "markets/icon/binance/ETHUSDT");
-
-    rt.update(|s: &mut crate::app::State, _| {
-        s.open_search();
+        s.screen = crate::app::Screen::Search;
         s.query = rune::TextEdit::new("SOL");
         s.hits = vec![crate::model::SearchHit {
             exchange: ExchangeId::Binance,

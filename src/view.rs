@@ -12,16 +12,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // A phone is the device itself: no desktop titlebar band, and the app owns the
     // gap below the system status bar.
     let titlebar = !s.mobile && has_titlebar(cx);
-    // Search is a page of its own: it keeps the bottom bar, so it owns the whole phone while
-    // it is open instead of layering over the list (a layer would hide or block the bar).
-    let screen = if s.search_open {
-        ui::search::page(s, &t)
-    } else {
-        match s.screen {
-            Screen::Watchlist => ui::watchlist::watchlist(s, &t),
-            Screen::Markets => ui::markets::markets(s, &t),
-            Screen::Settings => ui::settings::settings(s, &t, !titlebar),
-        }
+    // Each tab is a page with the bottom bar; only the chart and the clear dialog layer
+    // over it.
+    let screen = match s.screen {
+        Screen::Watchlist => ui::watchlist::watchlist(s, &t),
+        Screen::Search => ui::search::page(s, &t),
+        Screen::Settings => ui::settings::settings(s, &t, !titlebar),
     };
 
     let mut layers: Vec<El> = Vec::new();

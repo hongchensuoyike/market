@@ -66,21 +66,7 @@ fn window_button(
 
 pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
     let bar_h = s.bottom_bar_h();
-    // The markets tab carries no page header, so its slot in the bar is the page's action:
-    // search while the list stands at its top, the way back once it is scrolled down. The
-    // search page is a page of its own, so there the slot is a plain tab again.
-    let markets = if s.screen == Screen::Markets && !s.search_open {
-        markets_action(s, t)
-    } else {
-        nav_button(
-            s,
-            t,
-            "menu/markets",
-            Screen::Markets,
-            icons::trend(metrics::MENU_ICON, t.faint),
-            crate::t!("nav.markets"),
-        )
-    };
+    // Three plain tabs: every page keeps the bar, and each slot stands for its own page.
     let content = row()
         .key("menu/content")
         .w_full()
@@ -104,7 +90,21 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
             ),
             crate::t!("nav.watchlist"),
         ))
-        .child(markets)
+        .child(nav_button(
+            s,
+            t,
+            "menu/search",
+            Screen::Search,
+            icons::search(
+                metrics::MENU_ICON,
+                if s.screen == Screen::Search {
+                    t.brand
+                } else {
+                    t.faint
+                },
+            ),
+            crate::t!("nav.search"),
+        ))
         .child(nav_button(
             s,
             t,
@@ -120,15 +120,9 @@ pub fn bottom_nav(s: &State, t: &AppTheme) -> El {
             ),
             crate::t!("nav.settings"),
         ));
-    // Two tabs and a button on the markets tab, three tabs anywhere else.
-    let role = if s.screen == Screen::Markets {
-        "toolbar"
-    } else {
-        "tablist"
-    };
     row()
         .key("menu")
-        .role(role)
+        .role("tablist")
         .w_full()
         .h(bar_h)
         .fill(t.surface)
@@ -171,42 +165,8 @@ fn nav_button(
         )
 }
 
-/// The markets tab's slot while that tab is on screen: search at the top of the list, the way
-/// back to it once it is scrolled down. Only the glyph changes; the caption stays the tab's own
-/// name, and so does the key, so focus and the slot's place in the bar survive the swap.
-fn markets_action(s: &State, t: &AppTheme) -> El {
-    let scrolled = s.markets_scrolled();
-    let (action, icon) = if scrolled {
-        (
-            crate::t!("markets.to_top"),
-            icons::arrow_up(metrics::MENU_ICON, t.brand),
-        )
-    } else {
-        (
-            crate::t!("search.title"),
-            icons::search(metrics::MENU_ICON, t.brand),
-        )
-    };
-    // The slot stands for the page that is on screen, so it keeps the active tab's accent
-    // whichever glyph it currently carries.
-    let button = slot(s, "menu/markets-action")
-        .role("button")
-        .label(action)
-        .child(icon)
-        .child(
-            text(crate::t!("nav.markets"))
-                .font(MICRO)
-                .color(t.brand),
-        );
-    if scrolled {
-        button.on_press(|s: &mut State, tx: &mut rune::Tx| s.scroll_markets_top(tx))
-    } else {
-        button.on_press(|s: &mut State, _: &mut rune::Tx| s.open_search())
-    }
-}
-
-/// The footer both list pages share. It only exists when the feed has something to report:
-/// the exchange error and its retry. A healthy page has no footer at all.
+/// The watchlist footer. It only exists when the feed has something to report: the exchange
+/// error and its retry. A healthy page has no footer at all.
 pub fn feed_footer(t: &AppTheme, prefix: &str, error: Option<String>) -> Option<El> {
     let error = error?;
     Some(

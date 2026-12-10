@@ -1,10 +1,10 @@
-//! The search page: debounced query, grouped results, tap to add. It replaces the list page
-//! while it is open and keeps the bottom bar, so search is a place you can navigate away from.
+//! The search tab: debounced query, grouped results, tap to add. A page of its own with the
+//! bottom bar, so search is a place you can navigate away from.
 
 use rune::{El, col, el, row, text};
 use rune_kit::TextInput;
 
-use crate::app::{SearchPhase, State};
+use crate::app::{Screen, SearchPhase, State};
 use crate::model::ExchangeId;
 use crate::theme::AppTheme;
 use crate::ui::{self, icons};
@@ -18,19 +18,18 @@ pub fn page(s: &State, t: &AppTheme) -> El {
         .width(None)
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(15.0)
-        .autofocus()
         .on_edit(|s: &mut State| &mut s.query)
         .on_submit(|s: &mut State, _| s.query_changed());
     if !s.query.text.is_empty() {
         field = field.trailing(clear_button(t));
     }
 
+    // The field is the page's whole header: leaving search is a tab press, as from any page.
     let top = row()
         .key("search/top")
         .w_full()
         .h(56.0)
         .px(12.0)
-        .gap(8.0)
         .center_y()
         .fill(t.bg)
         .child(
@@ -39,25 +38,6 @@ pub fn page(s: &State, t: &AppTheme) -> El {
                 .key("search/input")
                 .grow(1.0)
                 .min_w(0.0),
-        )
-        .child(
-            row()
-                .key("search/cancel")
-                .role("button")
-                .label(crate::t!("search.cancel"))
-                .focusable(true)
-                .h(34.0)
-                .px(8.0)
-                .center()
-                .radius(8.0)
-                .hover(t.surface_2)
-                .motion(rune::tok::motion::SNAPPY)
-                .on_press(|s: &mut State| s.close_search())
-                .child(
-                    text(crate::t!("search.cancel"))
-                        .font(ui::LABEL)
-                        .color(t.brand),
-                ),
         );
 
     let body = if s.query.text.trim().is_empty() {
@@ -99,7 +79,7 @@ pub fn page(s: &State, t: &AppTheme) -> El {
         .w_full()
         .h_full()
         .fill(t.bg)
-        .on_escape(|s: &mut State, _| s.close_search())
+        .on_escape(|s: &mut State, tx: &mut rune::Tx| s.set_screen(Screen::Watchlist, tx))
         .child(top)
         .child(body)
         .child(ui::bottom_nav(s, t));

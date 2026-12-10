@@ -8,7 +8,7 @@
         android:minSdkVersion="26"
         android:targetSdkVersion="35" />
 
-    <!-- Binance, OKX and CoinGecko public market endpoints are the only network calls. -->
+    <!-- Binance, OKX and Eastmoney public market endpoints are the only network calls. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application

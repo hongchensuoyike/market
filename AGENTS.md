@@ -2,10 +2,10 @@
 
 A personal, read-only market viewer built with Rune (Rust GPU UI). It is a 390 × 844
 phone-shaped column on desktop, a full screen on a phone, and a fixed-width column on a tablet.
-Three tabs: Watchlist, Markets and Settings. Crypto pairs come from the public Binance/OKX spot
+Three tabs: Watchlist, Search and Settings. Crypto pairs come from the public Binance/OKX spot
 endpoints; US-listed shares, Chinese A-shares and share indices come from Eastmoney's public
-quote endpoints; CoinGecko's public market-cap page supplies the markets tab's order and nothing
-else. No accounts, API keys, trading or secrets.
+quote endpoints. Prices only: the app is a watchlist and an add control, not a place to read a
+coin's profile. No accounts, API keys, trading or secrets.
 
 The framework is the sibling checkout `../rune` (upstream `dev`). Treat its source and examples
 as the documentation for this app; do not edit the Rune checkout for app work. `README.md` says
@@ -54,8 +54,8 @@ dark).
 
 ```text
 src/app.rs       State, Screen, SearchPhase, FeedState, tick, Latest jobs, prefs actions
-src/view.rs      root column, desktop titlebar, search/chart/clear layers, swipe context menu
-src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs/footer), watchlist, markets,
+src/view.rs      root column, desktop titlebar, chart/clear layers, swipe context menu
+src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs/footer), watchlist,
                  chart (K-line modal), search, settings
 src/model.rs     Pair/Watched/Quote, price and percent formatting, query normalization
 src/exchanges/   Registry + Binance/OKX/Eastmoney adapters, process-wide instrument caches
@@ -76,17 +76,16 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   that API instead of hand-rolling the behaviour, gesture, timer or widget here.
 - `view` is pure: no file I/O, clock reads, network, locks, sleeps or logging. Handlers call
   `State` methods; background work returns through `rune::Latest` and `poll`.
-- The refresh loop runs only while the Watchlist or Markets tab is visible, the search sheet is
-  closed and the visible list is non-empty. A hidden tab arms no timers, and Settings arms none.
-- The markets tab never ranks by itself: the order is CoinGecko's cached market-cap page
-  (`markets.json`, six-hour TTL), resolved against Binance's `TRADING` USDT pairs by exact
-  ticker. Its prices are one `ticker/24hr?symbols=[...]` call for the whole page.
-- Adding is always an explicit add control on the row, never the row itself; the search sheet
+- The watchlist is the only page with a feed, so the refresh loop runs only while that tab is
+  visible, no chart is open and the list is non-empty. A hidden tab arms no timers, and Search
+  and Settings arm none.
+- Adding is always an explicit add control on the row, never the row itself; the search page
   stays open after an add so several pairs can be added in a row.
 - The watchlist has no page header: the list starts at the top of the phone. A press on
   its bottom-bar slot is the page's own gesture once the tab is already on screen: the list
-  returns to its first row and the feed refreshes now, like the markets slot's back-to-top.
-  The settings tab takes the same repeat press: the page returns to its first card, and
+  returns to its first row and the feed refreshes now.
+  The search tab takes the same repeat press: the results return to their first row and the
+  field takes focus. The settings tab does the same: the page returns to its first card, and
   nothing refreshes because it has no feed. From another tab the same press only switches.
 - A phone draws edge to edge under the status bar. `prefs.phone_top_pad` is an absolute inset
   from the window top (20-200 pt, default 50), carried inside each page's scroll as its first
@@ -94,12 +93,9 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   safe area on any edge. The bottom bar sits flush with the bottom edge and is placed by
   `bottom_bar_h` / `bottom_content_y` alone. A page with a fixed header (search) takes the
   inset on the page itself.
-- The markets tab has no page header either. Its bottom-bar slot is the page's one action,
-  and only its glyph changes: a magnifier while the list stands at its first row (search), an
-  arrow once it is scrolled off it (back to top). The caption stays the tab's own name and the
-  key survives the swap; the action follows the list's visible first row.
-- Search is a page of its own with the bottom bar, not a layer over the list: it replaces the
-  screen while open, and a tab press leaves it.
+- Search is the second tab, a page of its own with the bottom bar, not a layer over the list:
+  its field is the page's fixed header (it takes the phone top inset through the page, not a
+  scroll), and a tab press leaves it like any other. Esc returns to the watchlist.
 - A row is reordered by a press held past 200 ms and then dragged; the list reorders live
   across row slots and saves on release. A quicker press still opens the K-line modal. When the
   hold fires the row lifts with a brand border, a shadow and a grip badge where the quote was,
@@ -131,8 +127,7 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   the same kind of row with its halves swapped — its name is the title and its code the line
   under it, since nobody knows an index by `000300` — and its quote half is `PTS`, not a
   currency. Search keeps a result only in the class the source asked for (`AStock` /
-  `UsStock` for a share market, `Index` / `UniversalIndex` / `NDI` for indices). The markets tab
-  and its CoinGecko ranking stay Binance-only.
+  `UsStock` for a share market, `Index` / `UniversalIndex` / `NDI` for indices).
 - A row's logo is bundled art keyed by the row's badge (`Watched::badge`: the base ticker for
   a pair, the source's name for a share) through `assets/coin-icons`, `build.rs` and
   `src/coins.rs`: no image URL, no asset path read at run time, no network. A badge without art

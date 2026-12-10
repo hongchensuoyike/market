@@ -47,9 +47,9 @@ pub fn watchlist(s: &State, t: &AppTheme) -> El {
                 Some(
                     ui::primary(
                         t,
-                        crate::t!("nav.markets"),
-                        "watchlist/empty-markets",
-                        |s: &mut State, tx: &mut Tx| s.set_screen(Screen::Markets, tx),
+                        crate::t!("nav.search"),
+                        "watchlist/empty-search",
+                        |s: &mut State, tx: &mut Tx| s.set_screen(Screen::Search, tx),
                     )
                     .w(220.0),
                 ),

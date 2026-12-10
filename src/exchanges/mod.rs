@@ -4,7 +4,6 @@
 //! reported separately so the other one keeps working.
 
 pub(crate) mod binance;
-pub(crate) mod coingecko;
 pub(crate) mod eastmoney;
 pub(crate) mod okx;
 
@@ -18,7 +17,6 @@ use crate::model::{
 };
 
 pub use binance::Binance;
-pub use coingecko::CoinGecko;
 pub use eastmoney::Eastmoney;
 pub use okx::Okx;
 
@@ -40,11 +38,7 @@ pub struct Registry {
     /// One adapter for both stock sources: a US listing and a Chinese one are the same
     /// portal, the same request shape and the same id space (105.AAPL, 1.600000).
     eastmoney: Eastmoney,
-    coingecko: CoinGecko,
 }
-
-/// How many market-cap leaders the markets tab shows in one page.
-pub const TOP_ROWS: usize = 100;
 
 impl Registry {
     pub fn new() -> Self {
@@ -59,8 +53,7 @@ impl Registry {
         Self {
             binance: Binance::new(agent.clone()),
             okx: Okx::new(agent.clone()),
-            eastmoney: Eastmoney::new(agent.clone()),
-            coingecko: CoinGecko::new(agent),
+            eastmoney: Eastmoney::new(agent),
         }
     }
 
@@ -69,17 +62,6 @@ impl Registry {
     pub fn prefetch(&self) {
         let _ = self.binance.instruments();
         let _ = self.okx.instruments();
-        // The markets tab opens instantly when the ranking and the contract list are warm.
-        let _ = self.market_rows();
-    }
-
-    /// The markets tab: Binance's top coins by market cap, in rank order. The ranking comes
-    /// from CoinGecko (Binance has no market-cap field); the pairs are Binance's own, so a
-    /// coin the exchange does not trade is skipped and the next one fills the page.
-    pub fn market_rows(&self) -> Result<Vec<Watched>, FetchError> {
-        let rank = self.coingecko.rank()?;
-        let instruments = self.binance.instruments()?;
-        Ok(rows_from_rank(&rank, &instruments, TOP_ROWS))
     }
 
     pub fn search(&self, query: &str, enabled: &[ExchangeId]) -> SearchOutcome {
@@ -164,33 +146,6 @@ impl Default for Registry {
 
 pub fn shared() -> Arc<Registry> {
     Arc::new(Registry::new())
-}
-
-/// The first `limit` ranked tickers Binance trades against USDT, in rank order. A coin with no
-/// USDT spot pair is skipped rather than quoted against another asset.
-pub(crate) fn rows_from_rank(rank: &[String], instruments: &[binance::Instrument], limit: usize) -> Vec<Watched> {
-    let mut by_base = std::collections::HashMap::with_capacity(instruments.len());
-    for instrument in instruments {
-        if instrument.quote == "USDT" {
-            by_base.entry(instrument.base.as_str()).or_insert(instrument);
-        }
-    }
-    let mut out = Vec::with_capacity(limit.min(rank.len()));
-    for symbol in rank {
-        let Some(instrument) = by_base.get(symbol.as_str()) else {
-            continue;
-        };
-        out.push(Watched::new(
-            ExchangeId::Binance,
-            instrument.symbol.clone(),
-            instrument.base.clone(),
-            instrument.quote.clone(),
-        ));
-        if out.len() == limit {
-            break;
-        }
-    }
-    out
 }
 
 fn proxy_from_env() -> Option<ureq::Proxy> {
