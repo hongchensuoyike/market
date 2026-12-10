@@ -116,7 +116,7 @@ fn centered(t: &AppTheme, label: &'static str) -> El {
 
 fn results(s: &State, t: &AppTheme, k: &Kit) -> El {
     let mut items: Vec<El> = Vec::new();
-    for exchange in ExchangeId::ALL {
+    for exchange in ExchangeId::SEARCH_GROUPS {
         let group: Vec<&crate::model::SearchHit> = s
             .hits
             .iter()

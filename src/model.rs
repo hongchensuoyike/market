@@ -27,6 +27,18 @@ impl ExchangeId {
         ExchangeId::Index,
     ];
 
+    /// The order search results group in: the indices lead, then the rest as every other page
+    /// orders its sources. A name query is usually after the index, not the fund or the share
+    /// that mentions it, so the index earns the top section. The registry still asks every
+    /// source in `ALL` order — this only orders the results page.
+    pub const SEARCH_GROUPS: [ExchangeId; 5] = [
+        ExchangeId::Index,
+        ExchangeId::Binance,
+        ExchangeId::Okx,
+        ExchangeId::UsStock,
+        ExchangeId::CnStock,
+    ];
+
     pub fn id(self) -> &'static str {
         match self {
             ExchangeId::Binance => "binance",

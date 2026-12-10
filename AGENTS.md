@@ -158,8 +158,9 @@ assets/app-icon/ the app icon master, its PNG set and the Windows .ico
   their icons (`CoinIcons::settle`) so a snapshot is deterministic.
 - One row is one `(exchange, native symbol)` pair. Do not deduplicate the same pair across
   exchanges.
-- Search hits are grouped by exchange and ranked exact > prefix > contains, with stablecoins
-  before cross pairs. Metadata lists are cached in memory for the life of the process.
+- Search hits are grouped by exchange, the indices' group first, and ranked exact > prefix >
+  contains, with stablecoins before cross pairs. Metadata lists are cached in memory for the
+  life of the process.
 - Every source is always on: there is no per-source switch, so a feed and a search ask all of
   them and a row is never dimmed for its venue.
 - Every user-facing string goes through `crate::t!` / `crate::tf!`. Adding a language means a
