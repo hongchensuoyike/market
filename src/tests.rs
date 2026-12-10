@@ -1666,7 +1666,7 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let [px, py, pw, ph] = rt.presented("chart/plot").unwrap().0;
+    let [px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
     let mid = py + ph / 2.0;
 
     // The middle of the plot is the middle candle, and the header reads that candle. The
@@ -1760,7 +1760,7 @@ fn the_plot_rows_read_high_open_close_low_and_the_keyboard_walks_them() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let [px, py, pw, ph] = rt.presented("chart/plot").unwrap().0;
+    let [px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
     let x = px + pw * 0.5;
     let mut tops = Vec::new();
     for (band, field) in [(0u8, "high"), (1, "open"), (2, "close"), (3, "low")] {
@@ -1804,6 +1804,48 @@ fn the_plot_rows_read_high_open_close_low_and_the_keyboard_walks_them() {
         rt.settle_all();
         assert_eq!(rt.state.chart.as_ref().unwrap().band, Some(band), "{key:?}");
     }
+}
+
+#[test]
+fn the_volume_histogram_sits_under_the_candles_and_reads_the_same_column() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(60),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
+    let [vx, vy, vw, vh] = rt.presented("chart/volume/plot").unwrap().0;
+    assert!((vw - pw).abs() < 0.5, "the histogram shares the candle width");
+    assert!(vy >= py + ph, "the histogram sits under the candles");
+    assert!((vh - 44.0).abs() < 0.5, "and keeps its own height: {vh}");
+    assert!(rt.presented("chart/volume/bars").is_some());
+
+    // Pointing at the histogram reads the same column, but names no price row, so no box.
+    hover_plot(&mut rt, vx + vw * 0.5, vy + vh * 0.5);
+    let chart = rt.state.chart.as_ref().unwrap();
+    assert_eq!(chart.hover, Some(30));
+    assert_eq!(chart.band, None);
+    assert!(rt.presented("chart/readout").is_none(), "the volume names no price");
+    let volume = crate::model::format_volume(&chart.candles[30].volume);
+    assert_eq!(
+        element_text(&rt, "chart/volume/value").as_deref(),
+        Some(volume.as_str()),
+        "the row reads the pointed candle's volume"
+    );
+    let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
+    assert!((dx + dw * 0.5 - (vx + (30.0 + 0.5) / 60.0 * vw)).abs() < 0.6);
 }
 
 /// Move the pointer over the plot and let the move, its commit and the readout's redraw land.
@@ -1867,7 +1909,7 @@ fn dragging_across_the_plot_scrubs_the_candles() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let [px, py, pw, ph] = rt.presented("chart/plot").unwrap().0;
+    let [px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
     let mid = py + ph / 2.0;
 
     rt.pointer_down(px + 2.0, mid);

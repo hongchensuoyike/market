@@ -12,12 +12,15 @@ use crate::model::{Candle, Interval, format_date, format_price, format_volume};
 use crate::theme::{AppTheme, change_colors};
 use crate::ui::{self, icons};
 
-/// The plot's height in points. The loading and failure states keep it, so the panel does not
-/// jump when the series lands.
+/// The candle plot's height in points. The loading and failure states keep the whole body, so
+/// the panel does not jump when the series lands.
 const PLOT_H: f32 = 168.0;
-/// The ready body's height: stats, volume row, date row, their gaps and the plot. Loading and
-/// failure use it so switching phases cannot resize the panel.
-const BODY_H: f32 = 266.0;
+/// The volume histogram under the candles: its height and the gap between the two cards.
+const VOL_H: f32 = 44.0;
+const VOL_GAP: f32 = 8.0;
+/// The ready body's height: stats, volume row, the two plots, the date row and their gaps.
+/// Loading and failure use it so switching phases cannot resize the panel.
+const BODY_H: f32 = 320.0;
 const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
 
 /// The price box a pointer row puts beside the hovered candle: its height, the width it needs
@@ -168,7 +171,7 @@ fn body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
             .gap(12.0)
             .child(stats(t, candle))
             .child(volume(t, candle))
-            .child(plot(t, chart, index, up, down))
+            .child(plots(t, chart, index, up, down))
             .child(date(t, chart, index, candle)),
         (ChartPhase::Failed(error), _) => col()
             .key("chart/data")
@@ -283,15 +286,14 @@ fn volume(t: &AppTheme, candle: &Candle) -> El {
         )
 }
 
-fn plot(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color) -> El {
+fn plots(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color) -> El {
     let candles = chart.candles.clone();
     let n = candles.len();
     let hover = chart.hover.filter(|i| *i < n);
     let grid = t.line;
 
-    // One equal slot per candle: its hover target, its press target on a tap, and the tint
-    // that marks the candle being read. The slots tile the plot, so a slot's centre is the
-    // candle's centre.
+    // One equal slot per candle, tinting the column being read. The cards themselves take the
+    // pointer, so these slots only paint; a slot's centre is the candle's centre.
     let mut bands = row()
         .key("chart/bands")
         .absolute(0.0, 0.0)
@@ -304,13 +306,57 @@ fn plot(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color) 
                 .fill(t.text.alpha(0.07))
                 .child(el().w(1.0).h_full().fill(t.text.alpha(0.22)));
         }
-        band = band
-            .on_hover(move |s: &mut State| s.hover_chart(Some(i)))
-            .on_press(move |s: &mut State| s.hover_chart(Some(i)));
         bands = bands.child(band);
     }
 
-    let mut plot = el()
+    let mut candle_card = el()
+        .key("chart/candles")
+        .w_full()
+        .h(PLOT_H)
+        .radius(12.0)
+        .fill(t.sunken)
+        .clip_soft(12.0)
+        .child(
+            canvas_with(move |size, _scale| marks(&candles, size, grid, up, down))
+                .key("chart/candles/ink")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .a11y_hidden()
+                .role("presentation"),
+        )
+        .child(bands);
+    // The readout needs the plot's measured width: it sits beside the candle, not at the edge.
+    if chart.plot_w > 0.0 {
+        if let Some(band) = chart.band {
+            if let Some(candle) = chart.candles.get(index) {
+                candle_card = candle_card.child(readout(t, chart, index, candle, band));
+            }
+        }
+    }
+
+    let volume_candles = chart.candles.clone();
+    let line = t.text.alpha(0.22);
+    let volume_card = el()
+        .key("chart/volume/plot")
+        .w_full()
+        .h(VOL_H)
+        .radius(12.0)
+        .fill(t.sunken)
+        .clip_soft(12.0)
+        .child(
+            canvas_with(move |size, _scale| {
+                volume_marks(&volume_candles, hover, size, up, down, line)
+            })
+            .key("chart/volume/bars")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .a11y_hidden()
+            .role("presentation"),
+        );
+
+    col()
         .key("chart/plot")
         .role("img")
         .label(crate::tf!(
@@ -319,30 +365,26 @@ fn plot(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color) 
         ))
         .focusable(true)
         .w_full()
-        .h(PLOT_H)
-        .radius(12.0)
-        .fill(t.sunken)
-        .clip_soft(12.0)
+        .gap(VOL_GAP)
         // The plot's width decides which side of the hovered candle the readout box fits on.
         .on_layout(|s: &mut State, [_, _, width, _]| s.measure_chart(width))
-        // The pointer's column picks the candle, its one of the four bands picks the price.
+        // The pointer's column picks the candle in either card; only the candle card is split
+        // into the four price rows, so the volume card names no price.
         .on_pointer_move_local(move |s: &mut State, p, _| {
             if n == 0 || !(p.w > 0.0 && p.h > 0.0) {
                 return;
             }
             let at = (p.x / p.w * n as f32).floor().clamp(0.0, n as f32 - 1.0);
-            let band = (p.y / p.h * 4.0).floor().clamp(0.0, 3.0);
-            s.read_chart(at as usize, band as u8);
+            s.read_chart(at as usize, band_at(p.y));
         })
-        // A finger or a held mouse drags across the plot to read candle after candle; a
+        // A finger or a held mouse drags across either card to read candle after candle; a
         // pointer that leaves puts the newest back on show.
         .on_drag(move |s: &mut State, d: &mut Drag, _| {
             if n == 0 || !(d.w > 0.0 && d.h > 0.0) {
                 return;
             }
             let at = (d.x / d.w * n as f32).floor().clamp(0.0, n as f32 - 1.0);
-            let band = (d.y / d.h * 4.0).floor().clamp(0.0, 3.0);
-            s.read_chart(at as usize, band as u8);
+            s.read_chart(at as usize, band_at(d.y));
         })
         .touch_drag_axis(true)
         .claims_drag_axis(true)
@@ -381,25 +423,14 @@ fn plot(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color) 
                 _ => false,
             }
         })
-        .child(
-            canvas_with(move |size, _scale| marks(&candles, size, grid, up, down))
-                .key("chart/candles")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .a11y_hidden()
-                .role("presentation"),
-        )
-        .child(bands);
-    // The readout needs the plot's measured width: it sits beside the candle, not at the edge.
-    if chart.plot_w > 0.0 {
-        if let Some(band) = chart.band {
-            if let Some(candle) = chart.candles.get(index) {
-                plot = plot.child(readout(t, chart, index, candle, band));
-            }
-        }
-    }
-    plot
+        .child(candle_card)
+        .child(volume_card)
+}
+
+/// The four price rows cover the candle card only. Below it the pointer still reads the candle
+/// but names no row, so no price box appears over the volume.
+fn band_at(y: f32) -> Option<u8> {
+    (y < PLOT_H).then(|| (y / PLOT_H * 4.0).floor().clamp(0.0, 3.0) as u8)
 }
 
 /// The price readout over the candles: the pointed row's price in a box beside the hovered
@@ -542,6 +573,60 @@ fn marks(candles: &[Candle], size: [f32; 2], grid: Color, up: Color, down: Color
             ],
             color,
         );
+    }
+    shape
+}
+
+/// One bar per candle for its volume, scaled to the series' largest bar, plus the locator line
+/// on the pointed candle. Bars keep the candle's colour and dim while another candle is read.
+fn volume_marks(
+    candles: &[Candle],
+    hover: Option<usize>,
+    size: [f32; 2],
+    up: Color,
+    down: Color,
+    line: Color,
+) -> Shape {
+    let [w, h] = size;
+    let mut shape = Shape::new();
+    if !(w > 0.0 && h > 0.0) || candles.is_empty() {
+        return shape;
+    }
+    let volumes: Vec<f32> = candles
+        .iter()
+        .map(|candle| {
+            let v = value(&candle.volume);
+            if v.is_finite() { v.max(0.0) } else { 0.0 }
+        })
+        .collect();
+    let max = volumes.iter().copied().fold(0.0f32, f32::max);
+    if max <= 0.0 {
+        return shape;
+    }
+    // A few points of headroom keep the tallest bar off the card's edge.
+    let top_pad = 3.0;
+    let slot = w / candles.len() as f32;
+    let bar_w = (slot * 0.62).clamp(1.5, 16.0);
+    for (i, candle) in candles.iter().enumerate() {
+        let open = value(&candle.open);
+        let close = value(&candle.close);
+        let color = if close >= open { up } else { down };
+        let color = if hover.is_some() && hover != Some(i) {
+            color.alpha(0.6)
+        } else {
+            color
+        };
+        let bar_h = (volumes[i] / max * (h - top_pad)).max(0.0);
+        let centre = slot * (i as f32 + 0.5);
+        shape = shape.rect(
+            [centre - bar_w * 0.5, h - bar_h, bar_w, bar_h.max(1.0)],
+            color,
+        );
+    }
+    // The same locator the candle card draws, continued through the histogram.
+    if let Some(i) = hover.filter(|i| *i < candles.len()) {
+        let x = (slot * (i as f32 + 0.5)).floor();
+        shape = shape.rect([x, 0.0, 1.0, h], line);
     }
     shape
 }

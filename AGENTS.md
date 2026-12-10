@@ -111,7 +111,9 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   centred on the pointed candle's vertical line (leaning a little into the panel's padding at
   the series ends, never past it). The plot's height is four price rows — high, open, close,
   low from the top — and the pointed row puts a dashed leader and a price-only box tight beside
-  the candle, flipping to the candle's other side when the plot runs out first. Day/week/month
+  the candle, flipping to the candle's other side when the plot runs out first. A volume
+  histogram under the candles shares their slots, colours and locator line; the pointer reads
+  the same candle over either card but names a price row only over the candles. Day/week/month
   pick one 60-bar series at a time. Every price comes from the exchange's raw decimal string
   like every other price.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through

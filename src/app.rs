@@ -525,9 +525,9 @@ impl State {
         chart.hover = index;
     }
 
-    /// Point the plot at one candle and one of its four price rows, from the pointer or a
-    /// finger. The row is clamped to the plot's four bands.
-    pub fn read_chart(&mut self, index: usize, band: u8) {
+    /// Point the plot at one candle and, over the candle card, one of its four price rows.
+    /// Over the volume card `band` is `None`: the candle is read but no price is named.
+    pub fn read_chart(&mut self, index: usize, band: Option<u8>) {
         let Some(chart) = &mut self.chart else {
             return;
         };
@@ -535,7 +535,7 @@ impl State {
             return;
         }
         let index = index.min(chart.candles.len() - 1);
-        let band = Some(band.min(3));
+        let band = band.map(|band| band.min(3));
         if chart.hover == Some(index) && chart.band == band {
             return;
         }

@@ -21,7 +21,7 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("markets.to_top", ["Top", "置顶"]),
     ("markets.failed", ["Markets unavailable", "行情加载失败"]),
     ("chart.view", ["View the {{pair}} chart", "查看 {{pair}} K 线"]),
-    ("chart.candles", ["{{pair}} candlesticks", "{{pair}} K 线图"]),
+    ("chart.candles", ["{{pair}} candlesticks and volume", "{{pair}} K 线图与成交量"]),
     ("chart.range", ["Chart interval", "K 线周期"]),
     ("chart.day", ["Day", "日"]),
     ("chart.week", ["Week", "周"]),
