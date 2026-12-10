@@ -14,11 +14,12 @@ use crate::model::Watched;
 use crate::theme::{AppTheme, metrics};
 use crate::ui::{self, icons};
 
-/// The drag mode scrolls the list while a lifted row is held near the viewport's edge: the
-/// band measured in from that edge, the speed it starts at there, and the speed at the edge.
-const DRAG_EDGE_ZONE: f32 = 64.0;
-const DRAG_MIN_SPEED: f32 = 240.0;
-const DRAG_MAX_SPEED: f32 = 1800.0;
+/// The drag mode scrolls the list while a lifted row is held near the viewport's edge. These
+/// are the framework's own sortable reorder defaults: a 48 pt band, a slow quadratic ramp
+/// from 60 to 600 pt/s, and the band capped at 40% of the viewport so the centre never moves.
+const DRAG_EDGE_ZONE: f32 = 48.0;
+const DRAG_MIN_SPEED: f32 = 60.0;
+const DRAG_MAX_SPEED: f32 = 600.0;
 
 /// The list viewport's current vertical offset, kept for the life of the runtime: the drag
 /// handlers read it across view rebuilds, so it cannot be a plain value built with the view.
@@ -64,6 +65,7 @@ pub fn watchlist(s: &State, t: &AppTheme) -> El {
             body = body.scroll_drag_auto_scroll(
                 DragAutoScroll::new(DRAG_EDGE_ZONE, DRAG_MAX_SPEED)
                     .min_speed(DRAG_MIN_SPEED)
+                    .max_zone_fraction(0.4)
                     .on_pointer_drag(true),
             );
         }
