@@ -1,6 +1,8 @@
 //! The K-line modal: five candle fields and the candles themselves, for one pair at one
 //! interval. Opened by tapping a row on either list page.
 
+use std::rc::Rc;
+
 use rune::tok::motion;
 use rune::{
     Align, Color, Drag, El, Key, KeyEvent, LineCap, Shape, StrokeStyle, TextStyle, canvas_with,
@@ -23,8 +25,8 @@ const VOL_GAP: f32 = 8.0;
 const BODY_H: f32 = 320.0;
 const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
 
-/// The price box a pointer row puts on the plot's edge: its height, the width it needs before
-/// a candle is too close to that edge to keep the box on that side, and the edge margin.
+/// The price box the pointed level puts on the plot's edge: its height, the width it needs
+/// before a candle is too close to that edge to keep the box on that side, and the edge margin.
 const READOUT_H: f32 = 20.0;
 const READOUT_W: f32 = 92.0;
 const READOUT_INSET: f32 = 6.0;
@@ -162,7 +164,7 @@ fn interval_label(interval: Interval) -> &'static str {
 fn body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
     // The five figures under the header are the candle being read: the pointed one while the
     // pointer is over the plot, the newest when it leaves. The plot's readout repeats only the
-    // one row the pointer is in, at that price's height.
+    // one price level the pointer is at, at that price's height.
     match (&chart.phase, read(chart)) {
         (ChartPhase::Ready, Some((index, candle))) => col()
             .key("chart/data")
@@ -286,26 +288,25 @@ fn volume(t: &AppTheme, candle: &Candle) -> El {
 }
 
 fn plots(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color) -> El {
-    let candles = chart.candles.clone();
+    let candles = Rc::new(chart.candles.clone());
     let n = candles.len();
     let hover = chart.hover.filter(|i| *i < n);
-    let grid = t.line;
 
     // One equal slot per candle, tinting the column being read. The cards themselves take the
     // pointer, so these slots only paint; a slot's centre is the candle's centre.
-    let mut bands = row()
-        .key("chart/bands")
+    let mut columns = row()
+        .key("chart/columns")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full();
     for i in 0..n {
-        let mut band = el().a11y_hidden().w_frac(1.0 / n as f32).h_full().center();
+        let mut column = el().a11y_hidden().w_frac(1.0 / n as f32).h_full().center();
         if hover == Some(i) {
-            band = band
+            column = column
                 .fill(t.text.alpha(0.07))
                 .child(el().w(1.0).h_full().fill(t.text.alpha(0.22)));
         }
-        bands = bands.child(band);
+        columns = columns.child(column);
     }
 
     let mut candle_card = el()
@@ -316,26 +317,30 @@ fn plots(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color)
         .fill(t.sunken)
         .clip_soft(12.0)
         .child(
-            canvas_with(move |size, _scale| marks(&candles, size, grid, up, down))
-                .key("chart/candles/ink")
+            canvas_with({
+                let candles = candles.clone();
+                move |size, _scale| marks(&candles, size, up, down)
+            })
+            .key("chart/candles/ink")
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
                 .a11y_hidden()
                 .role("presentation"),
         )
-        .child(bands);
-    // The readout needs the plot's measured width: it sits beside the candle, not at the edge.
+        .child(columns);
+    // The readout needs the plot's measured width: it sits at the plot's edge.
     if chart.plot_w > 0.0 {
-        if let Some(band) = chart.band {
+        if let Some(level) = chart.level {
             if let Some(candle) = chart.candles.get(index) {
-                candle_card = candle_card.child(readout(t, chart, index, candle, band));
+                candle_card = candle_card.child(readout(t, chart, index, candle, level));
             }
         }
     }
 
-    let volume_candles = chart.candles.clone();
     let line = t.text.alpha(0.22);
+    let pointer_candles = candles.clone();
+    let drag_candles = candles.clone();
     let volume_card = el()
         .key("chart/volume/plot")
         .w_full()
@@ -344,8 +349,9 @@ fn plots(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color)
         .fill(t.sunken)
         .clip_soft(12.0)
         .child(
-            canvas_with(move |size, _scale| {
-                volume_marks(&volume_candles, hover, size, up, down, line)
+            canvas_with({
+                let candles = candles.clone();
+                move |size, _scale| volume_marks(&candles, hover, size, up, down, line)
             })
             .key("chart/volume/bars")
             .absolute(0.0, 0.0)
@@ -367,14 +373,16 @@ fn plots(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color)
         .gap(VOL_GAP)
         // The plot's width decides which side of the hovered candle the readout box fits on.
         .on_layout(|s: &mut State, [_, _, width, _]| s.measure_chart(width))
-        // The pointer's column picks the candle in either card; only the candle card is split
-        // into the four price rows, so the volume card names no price.
+        // The pointer's column picks the candle in either card; only over the candle card does
+        // its height name one of that candle's price levels, so the volume names no price.
         .on_pointer_move_local(move |s: &mut State, p, _| {
             if n == 0 || !(p.w > 0.0 && p.h > 0.0) {
                 return;
             }
-            let at = (p.x / p.w * n as f32).floor().clamp(0.0, n as f32 - 1.0);
-            s.read_chart(at as usize, band_at(p.y));
+            let at = ((p.x / p.w * n as f32).floor().clamp(0.0, n as f32 - 1.0)) as usize;
+            // The level is the candle's own price ladder; over the volume no level is named.
+            let level = (p.y < PLOT_H).then(|| price_level(&pointer_candles, at, p.y));
+            s.read_chart(at, level);
         })
         // A finger or a held mouse drags across either card to read candle after candle; a
         // pointer that leaves puts the newest back on show.
@@ -382,8 +390,9 @@ fn plots(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color)
             if n == 0 || !(d.w > 0.0 && d.h > 0.0) {
                 return;
             }
-            let at = (d.x / d.w * n as f32).floor().clamp(0.0, n as f32 - 1.0);
-            s.read_chart(at as usize, band_at(d.y));
+            let at = ((d.x / d.w * n as f32).floor().clamp(0.0, n as f32 - 1.0)) as usize;
+            let level = (d.y < PLOT_H).then(|| price_level(&drag_candles, at, d.y));
+            s.read_chart(at, level);
         })
         .touch_drag_axis(true)
         .claims_drag_axis(true)
@@ -412,11 +421,11 @@ fn plots(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color)
                     true
                 }
                 Key::Up => {
-                    s.shift_chart_band(-1);
+                    s.shift_chart_level(-1);
                     true
                 }
                 Key::Down => {
-                    s.shift_chart_band(1);
+                    s.shift_chart_level(1);
                     true
                 }
                 _ => false,
@@ -426,23 +435,73 @@ fn plots(t: &AppTheme, chart: &ChartState, index: usize, up: Color, down: Color)
         .child(volume_card)
 }
 
-/// The four price rows cover the candle card only. Below it the pointer still reads the candle
-/// but names no row, so no price box appears over the volume.
-fn band_at(y: f32) -> Option<u8> {
-    (y < PLOT_H).then(|| (y / PLOT_H * 4.0).floor().clamp(0.0, 3.0) as u8)
+/// The pointed candle's level at height `y` in the candle card, highest first. The split is
+/// the candle's own price ladder, not equal bands: above its high is the high, then the higher
+/// of open and close, then the lower, and the low from there down.
+fn price_level(candles: &[Candle], index: usize, y: f32) -> u8 {
+    let Some(candle) = candles.get(index) else {
+        return 0;
+    };
+    let Some((lo, hi)) = range(candles) else {
+        return 0;
+    };
+    let span = (hi - lo).max(1e-9);
+    let level_y = |raw: &str| {
+        let v = value(raw);
+        if v.is_finite() {
+            (hi - v) / span * PLOT_H
+        } else {
+            PLOT_H
+        }
+    };
+    let high = level_y(&candle.high);
+    let open = level_y(&candle.open);
+    let close = level_y(&candle.close);
+    let (second, third) = (open.min(close), open.max(close));
+    if y <= high {
+        0
+    } else if y <= second {
+        1
+    } else if y <= third {
+        2
+    } else {
+        3
+    }
 }
 
-/// The price readout over the candles: the pointed row's price in a box on the plot's edge,
+/// The pointed candle's four prices, highest first. The middle two follow the candle's
+/// direction: a rising candle's second is its close, a falling one's is its open.
+fn level_raw(candle: &Candle, level: u8) -> &str {
+    let up = value(&candle.close) >= value(&candle.open);
+    match level {
+        0 => &candle.high,
+        1 if up => &candle.close,
+        1 => &candle.open,
+        2 if up => &candle.open,
+        2 => &candle.close,
+        _ => &candle.low,
+    }
+}
+
+/// Test hook: the four levels' heights in the candle card, highest first.
+#[cfg(test)]
+pub(crate) fn level_heights(candles: &[Candle], index: usize) -> [f32; 4] {
+    let Some(candle) = candles.get(index) else {
+        return [0.0; 4];
+    };
+    let mut out = [0.0; 4];
+    for (rank, slot) in out.iter_mut().enumerate() {
+        *slot = row_y(candles, level_raw(candle, rank as u8)).unwrap_or(0.0) * PLOT_H;
+    }
+    out
+}
+
+/// The price readout over the candles: the pointed level's price in a box on the plot's edge,
 /// clear of the candles in the middle, joined to the pointed candle by a dashed leader. Which
 /// field the price is reads from the leader's height, so the box carries no name. A candle too
 /// close to the right edge puts the box on the left instead.
-fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band: u8) -> El {
-    let raw = match band {
-        0 => candle.high.as_str(),
-        1 => candle.open.as_str(),
-        2 => candle.close.as_str(),
-        _ => candle.low.as_str(),
-    };
+fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, level: u8) -> El {
+    let raw = level_raw(candle, level);
     let y = row_y(&chart.candles, raw)
         .map_or(PLOT_H * 0.5, |fraction| fraction * PLOT_H)
         .clamp(READOUT_H * 0.5, PLOT_H - READOUT_H * 0.5);
@@ -517,17 +576,13 @@ fn readout(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle, band
         .child(tag.child(value))
 }
 
-/// One wick and one body per candle, plus three faint gridlines. Coordinates are points, so a
-/// wick is one point wide whatever the plot's size.
-fn marks(candles: &[Candle], size: [f32; 2], grid: Color, up: Color, down: Color) -> Shape {
+/// One wick and one body per candle. Coordinates are points, so a wick is one point wide
+/// whatever the plot's size.
+fn marks(candles: &[Candle], size: [f32; 2], up: Color, down: Color) -> Shape {
     let [w, h] = size;
     let mut shape = Shape::new();
     if !(w > 0.0 && h > 0.0) || candles.is_empty() {
         return shape;
-    }
-    for step in 1..4 {
-        let y = (h * step as f32 / 4.0).floor();
-        shape = shape.rect([0.0, y, w, 1.0], grid);
     }
     let Some((lo, hi)) = range(candles) else {
         return shape;

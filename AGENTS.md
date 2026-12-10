@@ -109,10 +109,11 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   with one date row under it; the fields and the date read the candle under the pointer, the
   newest one when the pointer is off the plot. The date sits under the plot with its text
   centred on the pointed candle's vertical line (leaning a little into the panel's padding at
-  the series ends, never past it). The plot's height is four price rows — high, open, close,
-  low from the top — and the pointed row runs a dashed leader from the candle to a price-only
-  box on the plot's edge, flipping to the left edge when the candle leaves no room on the
-  right. A volume
+  the series ends, never past it). The pointer's height picks one of the pointed candle's own
+  price levels, highest first — above its high is the high, then the higher of open and close,
+  the lower of the two, and the low from its bottom down — and that level runs a dashed leader
+  from the candle to a price-only box on the plot's edge, flipping to the left edge when the
+  candle leaves no room on the right. The plot draws no gridlines. A volume
   histogram under the candles shares their slots, colours and locator line; the pointer reads
   the same candle over either card but names a price row only over the candles. Day/week/month
   pick one 60-bar series at a time. Every price comes from the exchange's raw decimal string

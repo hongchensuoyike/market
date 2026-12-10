@@ -203,7 +203,7 @@ fn chart_hover(s: &mut State) {
     s.seed_chart(btc(), Interval::Day, chart_candles(49_856.41));
     if let Some(chart) = &mut s.chart {
         chart.hover = Some(38);
-        chart.band = Some(1);
+        chart.level = Some(1);
     }
 }
 
@@ -215,7 +215,7 @@ fn chart_hover_left(s: &mut State) {
     s.seed_chart(btc(), Interval::Day, chart_candles(49_856.41));
     if let Some(chart) = &mut s.chart {
         chart.hover = Some(56);
-        chart.band = Some(3);
+        chart.level = Some(3);
     }
 }
 

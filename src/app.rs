@@ -57,9 +57,10 @@ pub struct ChartState {
     pub candles: Vec<Candle>,
     /// The candle the pointer is reading, if any; the newest when `None`.
     pub hover: Option<usize>,
-    /// Which of the plot's four price rows the pointer is in: 0 high, 1 open, 2 close, 3 low.
-    /// `None` while the pointer is off the plot, so the readout disappears with it.
-    pub band: Option<u8>,
+    /// The pointed candle's price level the pointer is at, highest first: 0 high, 1 the higher
+    /// of open and close, 2 the lower of the two, 3 low. `None` off the candle card, where no
+    /// price is named and no readout shows.
+    pub level: Option<u8>,
     /// The plot's laid-out width in points, reported after layout. The readout puts its price
     /// box on the side the hovered candle leaves room for, so it needs the real width.
     pub plot_w: f32,
@@ -498,25 +499,25 @@ impl State {
             phase: ChartPhase::Loading,
             candles: Vec::new(),
             hover: None,
-            band: None,
+            level: None,
             plot_w: 0.0,
         });
         self.start_chart();
     }
 
     /// Point the header's five fields at one candle while the pointer is over the plot, or
-    /// back at the newest one when it leaves. Leaving the plot also drops its price row.
+    /// back at the newest one when it leaves. Leaving the plot also drops its price level.
     pub fn hover_chart(&mut self, index: Option<usize>) {
         let Some(chart) = &mut self.chart else {
             return;
         };
         let index = index.filter(|i| *i < chart.candles.len());
         if index.is_none() {
-            if chart.hover.is_none() && chart.band.is_none() {
+            if chart.hover.is_none() && chart.level.is_none() {
                 return;
             }
             chart.hover = None;
-            chart.band = None;
+            chart.level = None;
             return;
         }
         if chart.hover == index {
@@ -525,9 +526,9 @@ impl State {
         chart.hover = index;
     }
 
-    /// Point the plot at one candle and, over the candle card, one of its four price rows.
-    /// Over the volume card `band` is `None`: the candle is read but no price is named.
-    pub fn read_chart(&mut self, index: usize, band: Option<u8>) {
+    /// Point the plot at one candle and, over the candle card, one of its price levels. Over
+    /// the volume card `level` is `None`: the candle is read but no price is named.
+    pub fn read_chart(&mut self, index: usize, level: Option<u8>) {
         let Some(chart) = &mut self.chart else {
             return;
         };
@@ -535,27 +536,28 @@ impl State {
             return;
         }
         let index = index.min(chart.candles.len() - 1);
-        let band = band.map(|band| band.min(3));
-        if chart.hover == Some(index) && chart.band == band {
+        let level = level.map(|level| level.min(3));
+        if chart.hover == Some(index) && chart.level == level {
             return;
         }
         chart.hover = Some(index);
-        chart.band = band;
+        chart.level = level;
     }
 
-    /// Keyboard path for the readout's row: Up and Down walk the four price rows.
-    pub fn shift_chart_band(&mut self, delta: i8) {
+    /// Keyboard path for the readout: Up and Down walk the candle's four price levels, highest
+    /// first.
+    pub fn shift_chart_level(&mut self, delta: i8) {
         let Some(chart) = &mut self.chart else {
             return;
         };
         if chart.candles.is_empty() {
             return;
         }
-        let band = match chart.band {
-            Some(band) => (band as i16 + delta as i16).clamp(0, 3) as u8,
+        let level = match chart.level {
+            Some(level) => (level as i16 + delta as i16).clamp(0, 3) as u8,
             None => 0,
         };
-        chart.band = Some(band);
+        chart.level = Some(level);
     }
 
     /// Record the plot's laid-out width. Called by the plot itself, only when it changes.
@@ -585,7 +587,7 @@ impl State {
         chart.interval = interval;
         chart.candles.clear();
         chart.hover = None;
-        chart.band = None;
+        chart.level = None;
         chart.phase = ChartPhase::Loading;
         self.start_chart();
     }
@@ -630,7 +632,7 @@ impl State {
             Ok(candles) if !candles.is_empty() => {
                 chart.candles = candles;
                 chart.hover = None;
-                chart.band = None;
+                chart.level = None;
                 chart.phase = ChartPhase::Ready;
             }
             Ok(_) => chart.phase = ChartPhase::Failed(FetchError::Parse),
@@ -1025,7 +1027,7 @@ impl State {
             phase: ChartPhase::Ready,
             candles,
             hover: None,
-            band: None,
+            level: None,
             plot_w: 0.0,
         });
     }
