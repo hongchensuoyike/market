@@ -64,10 +64,12 @@ src/prefs.rs     prefs.json and quotes.json
 src/store.rs     data dir and atomic write
 src/i18n.rs      two-column catalog; t!/tf! check keys in const
 src/coins.rs     ticker -> bundled logo bytes, ImageCache decode, monogram fallback
+src/icon.rs      the app icon: window, taskbar and Alt+Tab
 src/scenes/      deterministic offline fixtures
 android/         AndroidManifest, launcher res, MarketActivity; the Kotlin host comes from ../rune
-build.rs         scans assets/coin-icons into the bundled icon table
+build.rs         scans assets/coin-icons into the bundled icon table, embeds the Windows icon
 assets/coin-icons/<ticker>.svg|png plus SOURCES.md
+assets/app-icon/ the app icon master, its PNG set and the Windows .ico
 ```
 
 ## Rules
@@ -139,6 +141,12 @@ assets/coin-icons/<ticker>.svg|png plus SOURCES.md
   under it, since nobody knows an index by `000300` — and its quote half is `PTS`, not a
   currency. Search keeps a result only in the class the source asked for (`AStock` /
   `UsStock` for a share market, `Index` / `UniversalIndex` / `NDI` for indices).
+- The app icon is one master (`assets/app-icon/app-icon.svg`): `build.rs` embeds
+  `app-icon.ico` as the Windows executable's icon resource, id 1 (Explorer's file icon), and
+  `src/icon.rs` hands each window its icon — that resource on Windows, else the bundled 256 px
+  PNG — so no desktop target reads a file at launch. Android's launcher icon comes from
+  `android/res`, iOS from the bundle. Regenerate with `scripts/make-app-icon.ps1`; do not add a
+  second icon path or an icon URL.
 - A row's logo is bundled art keyed by the row's badge (`Watched::badge`: the base ticker for
   a pair, the source's name for a share) through `assets/coin-icons`, `build.rs` and
   `src/coins.rs`: no image URL, no asset path read at run time, no network. A badge without art

@@ -8,9 +8,12 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 fn main() {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    println!("cargo:rustc-check-cfg=cfg(app_icon_resource)");
+
     let dir = root.join("assets/coin-icons");
     println!("cargo:rerun-if-changed={}", dir.display());
 
@@ -60,4 +63,65 @@ fn main() {
 
     let out = Path::new(&env::var("OUT_DIR").expect("OUT_DIR")).join("coin_assets.rs");
     fs::write(out, generated).expect("write the generated coin asset table");
+
+    windows_icon(&root);
+}
+
+/// Windows: embed `assets/app-icon/app-icon.ico` as the executable's icon resource, id 1.
+///
+/// Explorer's file icon reads it, and `src/icon.rs` gives it to the window's title bar, the
+/// taskbar and Alt+Tab in place of the PNG, so launch decodes no image. `rc.exe` ships with the
+/// Windows SDK; without it the build still links, `cfg(app_icon_resource)` stays off and the
+/// window falls back to the bundled PNG.
+fn windows_icon(root: &Path) {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let ico = root.join("assets/app-icon/app-icon.ico");
+    println!("cargo:rerun-if-changed={}", ico.display());
+    let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    let script = out.join("app-icon.rc");
+    let res = out.join("app-icon.res");
+    if fs::copy(&ico, out.join("app-icon.ico")).is_err() {
+        println!("cargo:warning=missing {}", ico.display());
+        return;
+    }
+    fs::write(&script, "1 ICON \"app-icon.ico\"\n").expect("write the icon script");
+
+    // The newest Windows SDK kit first, then whatever `rc.exe` the PATH has.
+    let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("aarch64") => "arm64",
+        Ok("x86") => "x86",
+        _ => "x64",
+    };
+    let mut compilers: Vec<PathBuf> = Vec::new();
+    for base in ["ProgramFiles(x86)", "ProgramFiles"] {
+        let Ok(dir) = env::var(base) else { continue };
+        let Ok(kits) = fs::read_dir(Path::new(&dir).join("Windows Kits/10/bin")) else { continue };
+        for kit in kits.flatten() {
+            let rc = kit.path().join(arch).join("rc.exe");
+            if rc.is_file() {
+                compilers.push(rc);
+            }
+        }
+    }
+    compilers.sort_by(|a, b| b.cmp(a));
+    compilers.push(PathBuf::from("rc.exe"));
+
+    let compiled = compilers.iter().any(|rc| {
+        Command::new(rc)
+            .current_dir(&out)
+            .arg("/nologo")
+            .arg("/fo")
+            .arg(&res)
+            .arg(&script)
+            .status()
+            .is_ok_and(|status| status.success())
+    });
+    if !compiled {
+        println!("cargo:warning=rc.exe could not compile the icon resource; the window uses the bundled PNG");
+        return;
+    }
+    println!("cargo:rustc-link-arg={}", res.display());
+    println!("cargo:rustc-cfg=app_icon_resource");
 }

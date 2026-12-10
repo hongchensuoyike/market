@@ -4,6 +4,7 @@ mod app;
 mod coins;
 mod exchanges;
 mod i18n;
+mod icon;
 mod model;
 mod prefs;
 mod scenes;
@@ -24,6 +25,9 @@ fn poll(state: &mut State, clock: f64, tx: &mut Tx) -> bool {
 }
 
 pub fn start() {
+    // The window, taskbar, Alt+Tab and app-switcher icon, before any window opens.
+    icon::install();
+
     // The desktop window is the 390 x 844 phone plus the 32-point band the app draws itself.
     // Headless snapshots use the same size, so the band is not clipped above a shorter viewport.
     let size = (390.0, 844.0 + 32.0);

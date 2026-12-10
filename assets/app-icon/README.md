@@ -14,5 +14,10 @@ applies its own mask.
 `scripts/make-app-icon.ps1` regenerates every file from the SVG (headless Chrome or Edge plus
 System.Drawing; no extra Rust dependency). `app-icon-512.png` is also the source for the Android
 launcher mipmaps: `scripts/make-android-icons.ps1` resizes it into `android/res/mipmap-*` (the APK
-then carries its own icon instead of reading `assets/` at run time). Nothing in `src/` reads these
-files yet: the executable and the window still carry the framework's default icon.
+then carries its own icon instead of reading `assets/` at run time).
+
+The desktop build shows it: `build.rs` embeds `app-icon.ico` as the Windows executable's icon
+resource (id 1, `rc.exe` from the Windows SDK), so Explorer draws the file with it and the window
+loads it without decoding anything; `src/icon.rs` hands each window that resource on Windows and
+`app-icon-256.png`, compiled into the binary, everywhere else. No desktop target reads a file at
+run time.
