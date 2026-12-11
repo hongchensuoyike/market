@@ -1,7 +1,7 @@
 //! The watchlist tab: one row per exchange/pair, and a footer only when a refresh failed.
 
 use rune::tok::motion;
-use rune::{El, GrowthSpec, Key, KeyEvent, KeyHandler, StateAccess, Tx, col, el, row, text};
+use rune::{El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, text};
 use rune_kit::sortable::{
     SortableDragPresentation, SortableItem, SortableList, SortableMove, watch_scroll_viewport,
 };
@@ -252,21 +252,16 @@ fn row_widget(
     if !sortable {
         content = content
             .focusable(true)
-            .on_key_handler(KeyHandler::from_erased(
-                move |state: StateAccess<'_>, ev: &KeyEvent, _| {
-                    let Some(state) = state.cast::<State>() else {
-                        return false;
-                    };
-                    if !ev.mods.ctrl {
-                        return false;
-                    }
-                    match ev.key {
-                        Key::Up => state.move_row(&keys_key, -1),
-                        Key::Down => state.move_row(&keys_key, 1),
-                        _ => false,
-                    }
-                },
-            ));
+            .on_key(move |state: &mut State, ev: &KeyEvent, _| {
+                if !ev.mods.ctrl {
+                    return false;
+                }
+                match ev.key {
+                    Key::Up => state.move_row(&keys_key, -1),
+                    Key::Down => state.move_row(&keys_key, 1),
+                    _ => false,
+                }
+            });
         if s.mode == ListMode::None {
             content = content
                 .role("button")
