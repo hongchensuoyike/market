@@ -1,7 +1,5 @@
 # Market
 
-一个简单的看行情软件。Rust + Rune（GPU UI）开发，自选列表、搜索添加、点开看 K 线。行情来自
-Binance、OKX 和东方财富的公开接口，覆盖加密货币、美股、A 股和指数。只看价格、不交易，不需要
-账号或 API Key。
+一个简单的看行情软件。Rust + Rune（GPU UI）开发，自选列表、搜索添加、点开看K线。行情来自网络公开接口，覆盖加密货币、美股、A股和指数。只看价格、不交易，不需要账号或API Key。界面支持简体中文、英语。
 
 <img src="docs/watchlist.png" width="260" alt="自选列表"> <img src="docs/chart.png" width="260" alt="K 线">
