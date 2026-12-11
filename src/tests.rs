@@ -554,6 +554,33 @@ fn typing_in_the_search_field_starts_a_search() {
 }
 
 #[test]
+fn the_search_fields_clear_button_empties_the_query() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.screen = crate::app::Screen::Search;
+    state.set_scene_query("BTC");
+    state.search_phase = crate::app::SearchPhase::Ready;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    // The field's own trailing control is the kit's clear button, and it owns the query.
+    press(&mut rt, "search/input/action");
+    assert_eq!(rt.state.query.text, "");
+    assert_eq!(rt.state.search_phase, crate::app::SearchPhase::Idle);
+    assert!(
+        rt.find("search/input/action").is_none(),
+        "an empty field shows no clear button"
+    );
+}
+
+#[test]
 fn layout_settings_resize_the_chrome_and_the_rows() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();

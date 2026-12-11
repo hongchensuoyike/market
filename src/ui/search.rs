@@ -19,9 +19,18 @@ pub fn page(s: &State, t: &AppTheme) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(15.0)
         .on_edit(|s: &mut State| &mut s.query)
+        .on_change(|s: &mut State, _| s.query_changed())
         .on_submit(|s: &mut State, _| s.query_changed());
+    // The field's own trailing control clears the query: the kit's clear button (its inset,
+    // focus ring and accessible name) wired to this page's text, not a second hand-rolled one.
     if !s.query.text.is_empty() {
-        field = field.trailing(clear_button(t));
+        field = field
+            .clear_button()
+            .clear_button_label(crate::t!("common.clear"))
+            .on_action(|s: &mut State, _| {
+                s.query = rune::TextEdit::new("");
+                s.query_changed();
+            });
     }
 
     // The field is the page's whole header, with the close button that leaves the page beside
@@ -206,22 +215,4 @@ fn hit_row(s: &State, t: &AppTheme, k: &Kit, hit: &crate::model::SearchHit) -> E
         .radius(12.0)
         .fill(t.surface)
         .border(1.0, t.line)
-}
-
-fn clear_button(t: &AppTheme) -> El {
-    row()
-        .key("search/clear")
-        .role("button")
-        .label(crate::t!("common.clear"))
-        .focusable(true)
-        .size(26.0, 26.0)
-        .center()
-        .radius(13.0)
-        .hover(t.surface_2)
-        .motion(rune::tok::motion::SNAPPY)
-        .on_press(|s: &mut State| {
-            s.query = rune::TextEdit::new("");
-            s.query_changed();
-        })
-        .child(icons::close(12.0, t.muted))
 }

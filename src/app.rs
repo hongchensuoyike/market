@@ -98,9 +98,6 @@ pub struct State {
     pub chart: Option<ChartState>,
 
     pub query: TextEdit,
-    /// The text the last search was started for. The kit's TextInput does not forward an
-    /// input-change hook, so `tick` watches this instead.
-    last_query: String,
     pub search_phase: SearchPhase,
     pub hits: Vec<SearchHit>,
     pub search_errors: Vec<(ExchangeId, FetchError)>,
@@ -145,7 +142,6 @@ impl Default for State {
             next_refresh: 0.0,
             chart: None,
             query: TextEdit::new(""),
-            last_query: String::new(),
             search_phase: SearchPhase::Idle,
             hits: Vec::new(),
             search_errors: Vec::new(),
@@ -194,11 +190,6 @@ impl State {
 
     pub fn tick(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
-
-        if self.query.text != self.last_query {
-            self.query_changed();
-            changed = true;
-        }
 
         if let Some(outcome) = self.search_job.take() {
             self.apply_search(outcome);
@@ -446,14 +437,12 @@ impl State {
         true
     }
 
-    /// Seed a scene's query without making `tick` treat it as fresh typing.
+    /// Seed a scene's query; the scene sets its own phase and hits, so no search starts.
     pub fn set_scene_query(&mut self, text: &str) {
         self.query = TextEdit::new(text);
-        self.last_query = text.to_string();
     }
 
     pub fn query_changed(&mut self) {
-        self.last_query = self.query.text.clone();
         let query = self.query.text.trim().to_string();
         if query.is_empty() {
             self.hits.clear();
@@ -689,7 +678,6 @@ impl State {
         self.feed = FeedState::Idle;
         self.chart = None;
         self.query = TextEdit::new("");
-        self.last_query.clear();
         self.hits.clear();
         self.search_errors.clear();
         self.clear_confirm = false;
