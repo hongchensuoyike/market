@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The same candles in one colour for Android 13's themed icons: the launcher tints this layer,
+  so it carries no gradient and no tile.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.085"
+        android:scaleY="0.085"
+        android:translateX="10.48"
+        android:translateY="10.48">
+        <path
+            android:pathData="M286,498V804"
+            android:strokeWidth="40"
+            android:strokeLineCap="round"
+            android:strokeColor="#FFFFFFFF" />
+        <path
+            android:pathData="M512,362V740"
+            android:strokeWidth="40"
+            android:strokeLineCap="round"
+            android:strokeColor="#FFFFFFFF" />
+        <path
+            android:pathData="M738,208V682"
+            android:strokeWidth="40"
+            android:strokeLineCap="round"
+            android:strokeColor="#FFFFFFFF" />
+        <path
+            android:pathData="M246,578H326A26,26 0 0 1 352,604V734A26,26 0 0 1 326,760H246A26,26 0 0 1 220,734V604A26,26 0 0 1 246,578Z"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M472,442H552A26,26 0 0 1 578,468V656A26,26 0 0 1 552,682H472A26,26 0 0 1 446,656V468A26,26 0 0 1 472,442Z"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M698,290H778A26,26 0 0 1 804,316V572A26,26 0 0 1 778,598H698A26,26 0 0 1 672,572V316A26,26 0 0 1 698,290Z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

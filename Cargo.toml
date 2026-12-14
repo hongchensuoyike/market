@@ -1,0 +1,44 @@
+[package]
+name = "market"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Personal read-only crypto market viewer"
+
+[lib]
+name = "market_app"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "market"
+path = "src/main.rs"
+
+[dependencies]
+rune = { path = "../rune/crates/rune" }
+rune-kit = { path = "../rune/crates/rune-kit", default-features = false, features = ["sortable"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", features = ["json", "gzip"] }
+dirs = "7"
+sys-locale = "0.3"
+# Cloudflare R2 speaks S3, so its requests are signed with AWS SigV4: SHA-256 and HMAC-SHA256.
+sha2 = "0.10"
+hmac = "0.12"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The token's Keystore seal is a Kotlin helper the app owns; `src/secret/android.rs` calls it.
+# Already in the graph through Rune's own Android host.
+jni-sys = "0.3"
+
+# Cargo does not inherit [patch.crates-io] from dependencies; patch from the same sibling
+# checkout as `rune` so one tree carries everything.
+[patch.crates-io]
+wgpu-hal = { path = "../rune/vendor/wgpu-hal" }
+naga = { path = "../rune/vendor/naga" }
+winit = { path = "../rune/vendor/winit" }
+sctk-adwaita = { path = "../rune/vendor/sctk-adwaita" }
+parley_engine = { path = "../rune/vendor/parley_engine" }
+
+[profile.dev.package."*"]
+debug = "line-tables-only"
