@@ -266,7 +266,10 @@ fn row_widget(
             content = content
                 .role("button")
                 .label(crate::tf!("chart.view", &[("pair", &title)]))
+                // The handler only marks travel so a moved press never lands as the row's tap;
+                // horizontal on touch keeps a vertical swipe free to pan the list under it.
                 .on_drag(|_: &mut State, _: &mut rune::Drag, _: &mut Tx| {})
+                .touch_drag_axis(true)
                 .on_press(move |s: &mut State| s.open_chart(press.clone()));
         }
         let up_key = key.clone();

@@ -455,6 +455,55 @@ fn the_drag_mode_scrolls_the_list_while_a_row_is_held_at_the_edge() {
 }
 
 #[test]
+fn a_vertical_touch_swipe_on_a_watchlist_row_scrolls_the_list() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.mobile = true;
+    for i in 0..40 {
+        state.seed_quote(
+            Watched::new(
+                ExchangeId::Binance,
+                format!("C{i}USDT"),
+                format!("C{i}"),
+                "USDT",
+            ),
+            "1.23",
+            1.5,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 844.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    // A finger swiping up across a row pans the scroll viewport under it instead of being
+    // eaten by the row's drag handler, and never lands as the row's tap.
+    let (x, y) = rt.find("row/binance/C0USDT").unwrap();
+    rt.touch(1, rune::TouchPhase::Started, x, y, 0.0);
+    for i in 1..=6 {
+        let t = i as f64 * 0.01;
+        rt.touch(1, rune::TouchPhase::Moved, x, y - 12.0 * i as f32, t);
+    }
+    rt.touch(1, rune::TouchPhase::Ended, x, y - 72.0, 0.07);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    let (_, offset) = rt.scroll_offset_f64("body").unwrap();
+    assert!(
+        offset > 40.0,
+        "a vertical touch swipe on a row must scroll the list, got {offset}"
+    );
+    assert!(rt.state.chart.is_none(), "a swipe is not a tap");
+}
+
+#[test]
 fn escape_leaves_the_search_page_for_the_watchlist() {
     let mut state = crate::app::State::default();
     state.scene_state();
