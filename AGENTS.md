@@ -9,9 +9,10 @@ quote endpoints. Prices only: the app is a watchlist and an add control, not a p
 coin's profile. No accounts, trading or trading keys: the only credential the app holds is an
 optional Cloudflare R2 token for syncing the watchlist between devices.
 
-The framework is the sibling checkout `../rune` (upstream `dev`). Treat its source and examples
-as the documentation for this app; do not edit the Rune checkout for app work. `README.md` says
-what the app does; keep it in sync with the code.
+The framework is the sibling checkout `../rune` (upstream `dev`), someone else's code updated
+continuously upstream; this app must stay in sync with it. Treat its source and examples as the
+documentation for this app and never modify it (see **Rune framework is read-only** below).
+`README.md` says what the app does; keep it in sync with the code.
 
 ## Commands
 
@@ -244,6 +245,26 @@ What makes a lookup fast:
 - `$R/scripts/app-audit .` scans this repo for startup and frame-budget pitfalls (heuristics;
   `--strict` exits 1 on a finding). Run it before claiming a perf win, and after a refresh.
 
+## Rune framework is read-only
+
+`../rune` belongs to upstream (someone else's framework, updated continuously) and this app
+must stay in sync with it. Never modify it for app work: no local commits, branches, patches,
+forks, vendored copies or app code in the checkout, and never leave it dirty — the refresh job
+only fast-forwards and skips a dirty tree. Never edit `~/.cargo/git/checkouts/` (a Cargo cache;
+a rev bump deletes it).
+
+When the framework looks wrong — a bug, a missing API, or a documented behaviour the code does
+not have — first bring `../rune` to the current upstream head (`git -C ../rune pull --ff-only`)
+and rerun the failing case; the five-hourly refresh may already carry the fix, so check
+`git -C ../rune log --oneline -5` before digging in.
+
+If the current upstream still reproduces it, solve it in this app's own code first: a workaround,
+feature gate or app-side implementation beats a framework edit, because any edit drifts from
+upstream and blocks the sync. Report the evidence (file, test, failing case) and the workaround
+to the user, and discuss whether to give feedback upstream. Rune does not take pull requests:
+at most, with the user's agreement, open an issue with the reproduction, the proposed API and
+the trade-offs, and give the user the link.
+
 ## Languages
 
 - Rust is the only language for code that ships: `src/`, `build.rs`, and any tool that outgrows
@@ -424,6 +445,9 @@ and be reset.
 - Keep the `[patch.crates-io]` entries identical to `../rune/Cargo.toml`'s own list; Cargo does
   not inherit a dependency's patches.
 - Never hand-edit `Cargo.lock`; a path change updates the Rune entries on the next cargo run.
+- A suspected framework bug is checked against the current `../rune` head first, then solved in
+  app code and discussed with the user per **Rune framework is read-only** — never by editing
+  `../rune`. Never add private patches for Rune's forks.
 - There is no hosted CI: every build runs from this checkout with `../rune` in place. After the
   checkout moves run `cargo test --offline` and `cargo check --all-targets --offline`.
 
@@ -438,8 +462,10 @@ and be reset.
 
 ## Don't
 
-- Don't put app code in the Rune checkout, leave `../rune` dirty (the refresh job skips a dirty
-  tree), or patch Rune crates inside this repo.
+- Don't modify `../rune` in any way (commits, branches, patches, forks, vendored copies or app
+  code), leave `../rune` dirty (the refresh job skips a dirty tree), or patch Rune crates inside
+  this repo. A framework issue follows **Rune framework is read-only**: solve it in app code
+  first, report it, and discuss upstream feedback with the user.
 - Don't render a state the code cannot reach: "updated", "synced" or "ready" must come from the
   real state machine; a scene is a fixture, not proof.
 - Don't claim a capability the code does not have (exchange, target, feature); a target with no
