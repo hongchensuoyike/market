@@ -455,6 +455,52 @@ fn the_drag_mode_scrolls_the_list_while_a_row_is_held_at_the_edge() {
 }
 
 #[test]
+fn a_vertical_touch_swipe_on_a_settings_slider_scrolls_without_changing_it() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.mobile = true;
+    state.screen = crate::app::Screen::Settings;
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 844.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    // Bring the layout sliders on screen, then swipe up starting right on a slider's track.
+    rt.wheel(195.0, 400.0, -260.0);
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    let before_row_h = rt.state.prefs.row_h;
+    let (_, offset_before) = rt.scroll_offset_f64("body").unwrap();
+    let (x, y) = rt.find("settings/layout/row-h/slider").unwrap();
+    rt.touch(1, rune::TouchPhase::Started, x, y, 1.0);
+    for i in 1..=6 {
+        let t = 1.0 + i as f64 * 0.01;
+        rt.touch(1, rune::TouchPhase::Moved, x + 1.0, y - 15.0 * i as f32, t);
+    }
+    rt.touch(1, rune::TouchPhase::Ended, x + 1.0, y - 90.0, 1.07);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.settle_all();
+    let (_, offset_after) = rt.scroll_offset_f64("body").unwrap();
+    assert!(
+        offset_after > offset_before + 40.0,
+        "a vertical touch swipe on a slider must scroll the settings page, got {offset_before} -> {offset_after}"
+    );
+    assert_eq!(
+        rt.state.prefs.row_h, before_row_h,
+        "a vertical scroll starting on a slider must not change its value"
+    );
+}
+
+#[test]
 fn a_vertical_touch_swipe_on_a_watchlist_row_scrolls_the_list() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
