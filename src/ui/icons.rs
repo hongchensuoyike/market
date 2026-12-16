@@ -81,6 +81,24 @@ pub fn grip(size: f32, color: Color) -> El {
     glyph(&GRIP, size, color)
 }
 
+const MOVE_TOP: Icon = mark!(
+    "move-top",
+    r#"<path d="M6.2 5.2h11.6"/><path d="M12 19V8.2"/><path d="M7.4 12.6 12 8 16.6 12.6"/>"#
+);
+/// Move-to-top: an up arrow meeting the top edge of a list.
+pub fn move_top(size: f32, color: Color) -> El {
+    glyph(&MOVE_TOP, size, color)
+}
+
+const MOVE_BOTTOM: Icon = mark!(
+    "move-bottom",
+    r#"<path d="M6.2 18.8h11.6"/><path d="M12 5v10.8"/><path d="M7.4 11.4 12 16l4.6-4.6"/>"#
+);
+/// Move-to-bottom: a down arrow meeting the bottom edge of a list.
+pub fn move_bottom(size: f32, color: Color) -> El {
+    glyph(&MOVE_BOTTOM, size, color)
+}
+
 const MINIMIZE: Icon = mark!("minimize", r#"<path d="M5.4 12h13.2" stroke-width="2"/>"#);
 pub fn minimize(size: f32, color: Color) -> El {
     glyph(&MINIMIZE, size, color)

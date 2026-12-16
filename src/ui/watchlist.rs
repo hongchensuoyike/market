@@ -333,7 +333,7 @@ fn mode_actions(t: &AppTheme, key: &str, title: &str) -> El {
             t,
             format!("watchlist/move-top/{key}"),
             crate::tf!("watchlist.move_top", &[("pair", &title)]),
-            crate::t!("watchlist.top"),
+            icons::move_top(16.0, t.brand),
             move |s: &mut State| {
                 s.move_row_to_top(&top_key);
             },
@@ -342,7 +342,7 @@ fn mode_actions(t: &AppTheme, key: &str, title: &str) -> El {
             t,
             format!("watchlist/move-bottom/{key}"),
             crate::tf!("watchlist.move_bottom", &[("pair", &title)]),
-            crate::t!("watchlist.bottom"),
+            icons::move_bottom(16.0, t.brand),
             move |s: &mut State| {
                 s.move_row_to_bottom(&bottom_key);
             },
@@ -354,7 +354,7 @@ fn order_button(
     t: &AppTheme,
     key: String,
     label: String,
-    text_label: &'static str,
+    icon: El,
     on: impl Fn(&mut State) + 'static,
 ) -> El {
     row()
@@ -362,8 +362,7 @@ fn order_button(
         .role("button")
         .label(label)
         .focusable(true)
-        .h(34.0)
-        .px(10.0)
+        .size(34.0, 34.0)
         .radius(11.0)
         .center()
         .fill(t.surface_2)
@@ -372,7 +371,7 @@ fn order_button(
         .press(t.line_strong)
         .motion(motion::SNAPPY)
         .on_press(on)
-        .child(text(text_label).font(ui::CAPTION).color(t.text).truncate())
+        .child(icon)
 }
 
 /// The drag mode's trailing control: a handle where the quote sits, so the row reads as
