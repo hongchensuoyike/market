@@ -64,6 +64,15 @@ pub fn trash(size: f32, color: Color) -> El {
     glyph(&TRASH_ICON, size, color)
 }
 
+const COMPARE: Icon = mark!(
+    "compare",
+    r#"<path d="M7.5 4.2v3.8M7.5 15.2v4.6M16.5 3.4v2.8M16.5 16.4v4.4"/><rect x="5.2" y="8" width="4.6" height="7.2" rx="1"/><rect x="14.2" y="6.2" width="4.6" height="10.2" rx="1"/>"#
+);
+/// Two candlesticks side by side: the compare switch on a pair's chart.
+pub fn compare(size: f32, color: Color) -> El {
+    glyph(&COMPARE, size, color)
+}
+
 const CLOSE: Icon = mark!(
     "close",
     r#"<path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8" stroke-width="2"/>"#

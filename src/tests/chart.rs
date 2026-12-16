@@ -621,6 +621,10 @@ fn the_compare_toggle_is_offered_only_for_non_btc_crypto_pairs() {
                 element_role(&rt, "chart/compare/toggle").as_deref(),
                 Some("button")
             );
+            assert!(
+                element_text(&rt, "chart/compare/toggle").is_none(),
+                "the compare button is icon-only"
+            );
         }
     }
 }
@@ -727,11 +731,11 @@ fn the_compare_view_shows_only_names_and_aligned_charts_and_fits_the_window_floo
     // Only the two names, the interval tabs, the switch and close: no stats or figures.
     assert_eq!(
         element_text(&rt, "chart/head/names").as_deref(),
-        Some("BTC · ETH / USDT")
+        Some("BTC / USDT · ETH / USDT")
     );
     assert_eq!(
         element_text(&rt, "chart/compare/btc/name").as_deref(),
-        Some("BTC")
+        Some("BTC / USDT")
     );
     assert_eq!(
         element_text(&rt, "chart/compare/coin/name").as_deref(),

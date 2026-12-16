@@ -12,7 +12,7 @@ use crate::app::{ChartPhase, ChartState, ChartView, State};
 use crate::model::{
     Candle, FetchError, Interval, format_date, format_price, format_volume, format_year,
 };
-use crate::theme::{AppTheme, change_colors, lighten};
+use crate::theme::{AppTheme, change_colors};
 use crate::ui::{self, icons};
 
 /// The candle plot's height in points. The loading and failure states keep the whole body, so
@@ -90,7 +90,7 @@ fn head(s: &State, t: &AppTheme, chart: &ChartState) -> El {
             .gap(8.0)
             .center_y()
             .child(
-                text(format!("BTC · {}", chart.row.title()))
+                text(format!("{} · {}", btc_name(chart), chart.row.title()))
                     .key("chart/head/names")
                     .font(ui::HEADING)
                     .color(t.text)
@@ -131,6 +131,14 @@ fn head(s: &State, t: &AppTheme, chart: &ChartState) -> El {
     header.child(close_button(t))
 }
 
+/// The benchmark's own display name, matching the pair's title (`BTC / USDT`).
+fn btc_name(chart: &ChartState) -> String {
+    chart
+        .row
+        .btc_benchmark()
+        .map_or_else(|| "BTC".to_string(), |row| row.title())
+}
+
 fn close_button(t: &AppTheme) -> El {
     ui::soft_icon(
         t,
@@ -142,41 +150,20 @@ fn close_button(t: &AppTheme) -> El {
     )
 }
 
-/// The compare switch in the header: only rows with a BTC benchmark get it, and pressing it
-/// again returns to the plain K-line modal.
+/// The compare switch in the header: an icon-only control (its label is for assistive
+/// technology), shown only on rows with a BTC benchmark. Pressing it again returns to the
+/// plain K-line modal.
 fn compare_toggle(t: &AppTheme, active: bool) -> El {
-    let label = crate::t!("chart.compare");
-    let button = row()
-        .key("chart/compare/toggle")
-        .role("button")
-        .label(label)
-        .checked(active)
-        .focusable(true)
-        .h(30.0)
-        .px(10.0)
-        .center()
-        .radius(15.0)
-        .motion(motion::SNAPPY)
-        .on_press(|s: &mut State| s.toggle_chart_compare());
-    let button = if active {
-        button
-            .fill(t.brand_soft)
-            .border(1.0, t.brand.alpha(0.35))
-            .hover(t.brand.alpha(0.24))
-            .press(t.brand.alpha(0.30))
-    } else {
-        button
-            .fill(t.surface_2)
-            .border(1.0, t.line)
-            .hover(lighten(t.surface_2, t.dark))
-            .press(t.line_strong)
-    };
-    button.child(
-        text(label)
-            .font(ui::LABEL)
-            .color(if active { t.brand } else { t.text })
-            .truncate(),
+    let color = if active { t.brand } else { t.muted };
+    ui::soft_icon(
+        t,
+        "chart/compare/toggle",
+        crate::t!("chart.compare"),
+        icons::compare(15.0, color),
+        active,
+        |s: &mut State| s.toggle_chart_compare(),
     )
+    .checked(active)
 }
 
 fn intervals(s: &State, t: &AppTheme) -> El {
@@ -263,12 +250,13 @@ fn compare_body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El 
             let hover = chart.hover.filter(|i| *i < n);
             let coin = PlotSlots::Full(Rc::new(chart.candles.clone()));
             let btc = PlotSlots::Sparse(Rc::new(chart.benchmark.clone()));
+            let btc_label = btc_name(chart);
             let plot = col()
                 .key("chart/compare")
                 .role("img")
                 .label(crate::tf!(
                     "chart.compare_candles",
-                    &[("pair", &chart.row.title())]
+                    &[("btc", &btc_label), ("pair", &chart.row.title())]
                 ))
                 .focusable(true)
                 .w_full()
@@ -277,7 +265,7 @@ fn compare_body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El 
                 .child(compare_panel(
                     t,
                     "chart/compare/btc",
-                    "BTC",
+                    &btc_label,
                     btc,
                     hover,
                     up,
