@@ -57,7 +57,8 @@ dark).
 ## Shape
 
 ```text
-src/app.rs       State, Screen, SearchPhase, FeedState, tick, Latest jobs, prefs actions
+src/app.rs       State, Screen, SearchPhase, FeedState, tick, Latest jobs and lifecycle;
+                 src/app/ holds the domain actions (chart, r2, search, settings, watchlist)
 src/view.rs      root column, desktop titlebar, chart/clear layers
 src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs/footer), watchlist,
                  chart (K-line modal), search, settings
@@ -71,6 +72,7 @@ src/i18n.rs      two-column catalog; t!/tf! check keys in const
 src/coins.rs     ticker -> bundled logo bytes, ImageCache decode, monogram fallback
 src/icon.rs      the app icon: window, taskbar and Alt+Tab
 src/scenes/      deterministic offline fixtures
+src/tests/       headless tests by area, with shared runtime helpers in support.rs
 android/         AndroidManifest, adaptive launcher icon, MarketActivity; host from ../rune
 ios/             Info.plist, privacy manifest, app icon set, Provision.xcodeproj (signing stub)
 scripts/install-ios.command  builds, signs and installs the iOS app on the paired iPhone

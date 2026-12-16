@@ -34,11 +34,9 @@ jni-sys = "0.3"
 # Cargo does not inherit [patch.crates-io] from dependencies; patch from the same sibling
 # checkout as `rune` so one tree carries everything.
 [patch.crates-io]
+wgpu = { path = "../rune/vendor/wgpu" }
 wgpu-hal = { path = "../rune/vendor/wgpu-hal" }
 naga = { path = "../rune/vendor/naga" }
-winit = { path = "../rune/vendor/winit" }
-sctk-adwaita = { path = "../rune/vendor/sctk-adwaita" }
-parley_engine = { path = "../rune/vendor/parley_engine" }
 
 [profile.dev.package."*"]
 debug = "line-tables-only"

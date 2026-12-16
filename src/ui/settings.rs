@@ -432,7 +432,11 @@ where
                         .on_change(move |s: &mut State, next, _done| {
                             change(s, (next.round() as i32).clamp(min, max));
                         })
-                        .build(k),
+                        .build(k)
+                        // A horizontal slider: a mostly-vertical touch swipe pans the page instead
+                        // of turning the knob. The kit's Slider leaves its drag axis unset, so a
+                        // vertical swipe starting on the track would otherwise be eaten by it.
+                        .touch_drag_axis(true),
                 )
                 .child(step_button(
                     t,

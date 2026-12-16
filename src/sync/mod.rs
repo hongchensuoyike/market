@@ -7,6 +7,33 @@
 //!
 //! `r2.json` holds the account, the revision and the dirty flag. The token itself is a secret and
 //! lives in the platform's credential store (`crate::secret`), never in the data directory.
+//!
+//! # Who writes, who reads, and which upload wins
+//!
+//! Both devices compare the revision in `R2Config::rev` — this device's copy of the object's
+//! random suffix — with the object's own:
+//!
+//! - **Local change** (add, remove, clear, reorder): with a token saved, the app marks `dirty`
+//!   in memory and in `r2.json`, takes a push slot (`claim_push`) and queues `Push`. The job
+//!   uploads the whole list under `new_rev()`; the answer's revision becomes this device's
+//!   `rev` and clears `dirty`.
+//! - **Periodic check** (`State::schedule_sync`, every `PERIOD`): `Push` when `dirty` is set (a
+//!   change still not uploaded), otherwise `Read`. A `Read` whose revision differs from the
+//!   saved `rev` downloads the object and replaces the local list; an equal revision changes
+//!   nothing. An object that is missing (or a bucket that went away) is created and this
+//!   device's list written into it.
+//! - **Connect** (`SyncOp::Connect`): like a `Read`, then stores the token only after R2
+//!   answered and the platform store accepted it.
+//!
+//! Ordering invariants:
+//!
+//! - `PUSH_SEQ` + `WRITE_LOCK` in `execute`: only the newest queued `Push` may write, so an
+//!   older body can never land after a newer one; a superseded job returns `Ok(None)` and the
+//!   app changes nothing for it.
+//! - `SAVE_SEQ` + `FILE_LOCK` in `save`/`forget`: only the newest `r2.json` mutation reaches
+//!   disk, so a queued save cannot bring the file back after a delete.
+//! - `dirty` is persisted before the push; a failed push leaves it set, so the next run uploads
+//!   before its first read instead of reading over the unsent change.
 
 pub mod sigv4;
 
