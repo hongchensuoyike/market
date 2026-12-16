@@ -8,7 +8,7 @@ use crate::app::{State, SyncPhase};
 use crate::theme::{AppTheme, metrics};
 use crate::ui::{self, icons};
 
-pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
+pub fn settings(s: &State, t: &AppTheme) -> El {
     let k = crate::theme::kit(t.dark);
 
     let language = ui::card(t).key("settings/language-card").child(
@@ -41,11 +41,11 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
         .build(&k),
     );
 
-    // A phone has a status bar to clear and no titlebar band, so the extra top gap
-    // belongs there only; a desktop window owns its own chrome.
+    // The layout block belongs to the phone and tablet builds only: a desktop window owns
+    // its own chrome and has no layout controls to show.
     let layout = ui::card(t)
         .key("settings/layout")
-        .children(layout_rows(s, t, &k, phone));
+        .children(layout_rows(s, t, &k));
 
     let updown = ui::card(t).key("settings/updown-card").child(
         SegmentedControl::new(
@@ -129,13 +129,17 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
                 .color(t.danger),
         );
 
-    let body = ui::body(s, vec![
+    let mut children = vec![
         ui::section(t, crate::t!("settings.language")),
         language,
         ui::section(t, crate::t!("settings.appearance")),
         appearance,
-        ui::section(t, crate::t!("settings.layout")),
-        layout,
+    ];
+    if s.mobile {
+        children.push(ui::section(t, crate::t!("settings.layout")));
+        children.push(layout);
+    }
+    children.extend([
         ui::section(t, crate::t!("settings.updown")),
         updown,
         ui::section(t, crate::t!("settings.refresh")),
@@ -146,6 +150,7 @@ pub fn settings(s: &State, t: &AppTheme, phone: bool) -> El {
         about,
         danger,
     ]);
+    let body = ui::body(s, children);
 
     ui::screen(s, t, None, body, None)
 }
@@ -318,22 +323,19 @@ where
         )
 }
 
-fn layout_rows(s: &State, t: &AppTheme, k: &Kit, phone: bool) -> Vec<El> {
-    let mut rows = Vec::new();
-    if phone {
-        rows.push(px_row(
-            t,
-            k,
-            "settings/layout/phone-top",
-            crate::t!("settings.phone_top"),
-            s.prefs.phone_top_pad,
-            crate::prefs::PHONE_TOP_PAD_MIN,
-            crate::prefs::PHONE_TOP_PAD_MAX,
-            |s: &State| s.prefs.phone_top_pad,
-            State::set_phone_top_pad,
-        ));
-        rows.push(ui::divider(t));
-    }
+fn layout_rows(s: &State, t: &AppTheme, k: &Kit) -> Vec<El> {
+    let mut rows = vec![px_row(
+        t,
+        k,
+        "settings/layout/phone-top",
+        crate::t!("settings.phone_top"),
+        s.prefs.phone_top_pad,
+        crate::prefs::PHONE_TOP_PAD_MIN,
+        crate::prefs::PHONE_TOP_PAD_MAX,
+        |s: &State| s.prefs.phone_top_pad,
+        State::set_phone_top_pad,
+    )];
+    rows.push(ui::divider(t));
     rows.push(px_row(
         t,
         k,

@@ -58,6 +58,7 @@ fn layout_settings_resize_the_chrome_and_the_rows() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
+    state.mobile = true;
     state.screen = crate::app::Screen::Settings;
     // The layout block sits below the fold at the real window height; a tall viewport
     // keeps every control inside the window so the pointer can reach it.
@@ -212,7 +213,7 @@ fn mobile_content_starts_at_the_phone_top_setting_and_scrolls_under_the_status_b
 }
 
 #[test]
-fn phone_layout_controls_only_appear_without_a_titlebar() {
+fn layout_controls_are_mobile_only() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
     state.scene_state();
@@ -225,11 +226,12 @@ fn phone_layout_controls_only_appear_without_a_titlebar() {
     );
     rt.frame(0.0);
     rt.settle_all();
-    assert!(rt.find("settings/layout/row-h/slider").is_some());
     assert!(
-        rt.find("settings/layout/phone-top/slider").is_none(),
-        "desktop has no status bar to clear"
+        rt.find("settings/layout").is_none(),
+        "desktop hides the layout block"
     );
+    assert!(rt.find("settings/layout/row-h/slider").is_none());
+    assert!(rt.find("settings/layout/phone-top/slider").is_none());
 
     rt.update(|s: &mut crate::app::State, _| {
         s.mobile = true;
@@ -237,6 +239,8 @@ fn phone_layout_controls_only_appear_without_a_titlebar() {
     });
     rt.frame(0.0);
     rt.settle_all();
+    assert!(rt.find("settings/layout").is_some());
+    assert!(rt.find("settings/layout/row-h/slider").is_some());
     assert!(rt.find("settings/layout/phone-top/slider").is_some());
     // The status band belongs to the scroll: the viewport reaches the window top, and the
     // setting moves the content inside it rather than padding the whole column.

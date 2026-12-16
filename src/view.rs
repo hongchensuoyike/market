@@ -22,7 +22,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let screen = match s.screen {
         Screen::Watchlist => ui::watchlist::watchlist(s, &t),
         Screen::Search => ui::search::page(s, &t),
-        Screen::Settings => ui::settings::settings(s, &t, !titlebar),
+        Screen::Settings => ui::settings::settings(s, &t),
     };
 
     let mut layers: Vec<El> = Vec::new();
