@@ -731,7 +731,7 @@ fn the_compare_view_shows_only_names_and_aligned_charts_and_fits_the_window_floo
     // Only the two names, the interval tabs, the switch and close: no stats or figures.
     assert_eq!(
         element_text(&rt, "chart/head/names").as_deref(),
-        Some("BTC / USDT · ETH / USDT")
+        Some("BTC · ETH")
     );
     assert_eq!(
         element_text(&rt, "chart/compare/btc/name").as_deref(),

@@ -82,15 +82,15 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
 
 fn head(s: &State, t: &AppTheme, chart: &ChartState) -> El {
     if chart.view == ChartView::Compare {
-        // The compare view carries the two names and the controls only: no avatar, no
-        // exchange line, no figures.
+        // The compare view carries the two base tickers and the controls only: no avatar, no
+        // exchange line, no quote asset, no figures. The quote asset stays on the panel names.
         return row()
             .key("chart/head")
             .w_full()
             .gap(8.0)
             .center_y()
             .child(
-                text(format!("{} · {}", btc_name(chart), chart.row.title()))
+                text(format!("{} · {}", btc_base(chart), chart.row.base))
                     .key("chart/head/names")
                     .font(ui::HEADING)
                     .color(t.text)
@@ -137,6 +137,14 @@ fn btc_name(chart: &ChartState) -> String {
         .row
         .btc_benchmark()
         .map_or_else(|| "BTC".to_string(), |row| row.title())
+}
+
+/// The benchmark's base ticker for the compare header (`BTC`), without the quote asset.
+fn btc_base(chart: &ChartState) -> String {
+    chart
+        .row
+        .btc_benchmark()
+        .map_or_else(|| "BTC".to_string(), |row| row.base)
 }
 
 fn close_button(t: &AppTheme) -> El {
