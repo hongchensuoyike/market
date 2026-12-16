@@ -343,23 +343,29 @@ pub struct CompareStats {
     pub shared: usize,
     /// Shared slots where the pair rose (close above open) while BTC fell (close below open).
     pub counter_up: usize,
+    /// Shared slots where the pair fell (close below open) while BTC rose (close above open).
+    pub counter_down: usize,
     /// Mean turnover on the counter-up slots divided by the median turnover of all shared
     /// slots. `None` when there are no counter-up bars or no usable turnover.
-    pub volume_ratio: Option<f64>,
+    pub up_volume_ratio: Option<f64>,
+    /// The same multiple over the counter-down slots.
+    pub down_volume_ratio: Option<f64>,
     /// The pair's return over the shared window minus BTC's, in percentage points.
     pub relative_pct: Option<f64>,
 }
 
 /// Compare a pair with its aligned BTC benchmark, oldest first. Bar direction is decided from
-/// the exact decimal strings, matching the candle colours; only the two summary ratios parse
-/// a price into `f64`, and neither is shown as a price.
+/// the exact decimal strings, matching the candle colours; only the summary ratios parse a
+/// price into `f64`, and none is shown as a price.
 pub fn compare_stats(candles: &[Candle], benchmark: &[Option<Candle>]) -> CompareStats {
     let mut shared = 0usize;
     let mut counter_up = 0usize;
+    let mut counter_down = 0usize;
     let mut first: Option<(&Candle, &Candle)> = None;
     let mut last: Option<(&Candle, &Candle)> = None;
     let mut all_turnover = Vec::new();
-    let mut counter_turnover = Vec::new();
+    let mut up_turnover = Vec::new();
+    let mut down_turnover = Vec::new();
     for (pair, slot) in candles.iter().zip(benchmark) {
         let Some(btc) = slot.as_ref() else {
             continue;
@@ -369,32 +375,41 @@ pub fn compare_stats(candles: &[Candle], benchmark: &[Option<Candle>]) -> Compar
             first = Some((pair, btc));
         }
         last = Some((pair, btc));
-        let counter = compare_price(&pair.close, &pair.open) == Ordering::Greater
-            && compare_price(&btc.close, &btc.open) == Ordering::Less;
-        if counter {
+        let pair_dir = compare_price(&pair.close, &pair.open);
+        let btc_dir = compare_price(&btc.close, &btc.open);
+        let up = pair_dir == Ordering::Greater && btc_dir == Ordering::Less;
+        let down = pair_dir == Ordering::Less && btc_dir == Ordering::Greater;
+        if up {
             counter_up += 1;
+        } else if down {
+            counter_down += 1;
         }
         if let Some(turnover) = positive_decimal(&pair.quote_volume) {
             all_turnover.push(turnover);
-            if counter {
-                counter_turnover.push(turnover);
+            if up {
+                up_turnover.push(turnover);
+            } else if down {
+                down_turnover.push(turnover);
             }
         }
     }
 
-    let volume_ratio = if counter_turnover.is_empty() || all_turnover.is_empty() {
-        None
-    } else {
-        all_turnover.sort_by(f64::total_cmp);
+    all_turnover.sort_by(f64::total_cmp);
+    let turnover_ratio = |selected: &[f64]| -> Option<f64> {
+        if selected.is_empty() || all_turnover.is_empty() {
+            return None;
+        }
         let mid = all_turnover.len() / 2;
         let median = if all_turnover.len() % 2 == 0 {
             (all_turnover[mid - 1] + all_turnover[mid]) / 2.0
         } else {
             all_turnover[mid]
         };
-        let mean = counter_turnover.iter().sum::<f64>() / counter_turnover.len() as f64;
+        let mean = selected.iter().sum::<f64>() / selected.len() as f64;
         (median > 0.0 && mean.is_finite()).then_some(mean / median)
     };
+    let up_volume_ratio = turnover_ratio(&up_turnover);
+    let down_volume_ratio = turnover_ratio(&down_turnover);
 
     let relative_pct = (|| {
         let (first_pair, first_btc) = first?;
@@ -410,7 +425,9 @@ pub fn compare_stats(candles: &[Candle], benchmark: &[Option<Candle>]) -> Compar
     CompareStats {
         shared,
         counter_up,
-        volume_ratio,
+        counter_down,
+        up_volume_ratio,
+        down_volume_ratio,
         relative_pct,
     }
 }

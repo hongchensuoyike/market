@@ -30,8 +30,8 @@ const PLOT_PAD_X: f32 = 12.0;
 const BODY_H: f32 = 320.0;
 /// Compare mode stacks two panels and their summary row. The cards are shorter than the
 /// single chart so the whole modal still fits the desktop window's 480 pt height floor.
-const COMPARE_CANDLE_H: f32 = 84.0;
-const COMPARE_VOL_H: f32 = 22.0;
+const COMPARE_CANDLE_H: f32 = 76.0;
+const COMPARE_VOL_H: f32 = 18.0;
 const COMPARE_VOL_GAP: f32 = 4.0;
 const COMPARE_PANEL_GAP: f32 = 6.0;
 const COMPARE_BODY_GAP: f32 = 4.0;
@@ -305,44 +305,70 @@ fn compare_body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El 
     }
 }
 
-/// Objective compare figures under the two charts: how many shared bars rose against a
-/// falling BTC, the turnover multiple on those bars, and the pair's excess window return.
+/// Objective compare figures under the two charts: how many shared bars rose and fell
+/// against BTC, each direction's turnover multiple, and the pair's excess window return.
 fn compare_summary(t: &AppTheme, stats: &CompareStats) -> El {
-    let count = if stats.shared == 0 {
-        "—".to_string()
-    } else {
-        format!("{}/{}", stats.counter_up, stats.shared)
+    let count = |value: usize| {
+        if stats.shared == 0 {
+            "—".to_string()
+        } else {
+            format!("{value}/{}", stats.shared)
+        }
     };
-    let ratio = stats.volume_ratio.map_or_else(
-        || "—".to_string(),
-        |ratio| format!("{ratio:.2}×"),
-    );
+    let ratio = |value: Option<f64>| {
+        value.map_or_else(|| "—".to_string(), |ratio| format!("{ratio:.2}×"))
+    };
     let relative = stats
         .relative_pct
         .map_or_else(|| "—".to_string(), format_pct);
-    row()
+    col()
         .key("chart/compare/stats")
         .w_full()
-        .gap(6.0)
-        .items_start()
-        .child(compare_stat(
-            t,
-            "up",
-            crate::t!("chart.compare_up"),
-            count,
-        ))
-        .child(compare_stat(
-            t,
-            "volume",
-            crate::t!("chart.compare_volume"),
-            ratio,
-        ))
-        .child(compare_stat(
-            t,
-            "relative",
-            crate::t!("chart.compare_relative"),
-            relative,
-        ))
+        .gap(4.0)
+        .child(
+            row()
+                .key("chart/compare/stats/counts")
+                .w_full()
+                .gap(6.0)
+                .items_start()
+                .child(compare_stat(
+                    t,
+                    "up",
+                    crate::t!("chart.compare_up"),
+                    count(stats.counter_up),
+                ))
+                .child(compare_stat(
+                    t,
+                    "down",
+                    crate::t!("chart.compare_down"),
+                    count(stats.counter_down),
+                ))
+                .child(compare_stat(
+                    t,
+                    "relative",
+                    crate::t!("chart.compare_relative"),
+                    relative,
+                )),
+        )
+        .child(
+            row()
+                .key("chart/compare/stats/volume")
+                .w_full()
+                .gap(6.0)
+                .items_start()
+                .child(compare_stat(
+                    t,
+                    "volume_up",
+                    crate::t!("chart.compare_volume_up"),
+                    ratio(stats.up_volume_ratio),
+                ))
+                .child(compare_stat(
+                    t,
+                    "volume_down",
+                    crate::t!("chart.compare_volume_down"),
+                    ratio(stats.down_volume_ratio),
+                )),
+        )
 }
 
 fn compare_stat(t: &AppTheme, field: &str, label: &'static str, value: String) -> El {

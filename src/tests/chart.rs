@@ -762,9 +762,17 @@ fn the_compare_view_shows_only_names_and_aligned_charts_and_fits_the_window_floo
         "identical directions have no counter-trend bars"
     );
     assert_eq!(
-        element_text(&rt, "chart/compare/stats/volume").as_deref(),
+        element_text(&rt, "chart/compare/stats/down").as_deref(),
+        Some("0/60")
+    );
+    assert_eq!(
+        element_text(&rt, "chart/compare/stats/volume_up").as_deref(),
         Some("—"),
         "no counter-trend bars means no turnover multiple"
+    );
+    assert_eq!(
+        element_text(&rt, "chart/compare/stats/volume_down").as_deref(),
+        Some("—")
     );
     assert!(element_text(&rt, "chart/compare/stats/relative").is_some());
 
@@ -836,12 +844,20 @@ fn the_compare_summary_shows_counter_trend_figures_under_the_charts() {
         Some("2/4")
     );
     assert_eq!(
+        element_text(&rt, "chart/compare/stats/down").as_deref(),
+        Some("1/4")
+    );
+    assert_eq!(
         element_text(&rt, "chart/compare/stats/relative").as_deref(),
         Some("+65.00%")
     );
     assert_eq!(
-        element_text(&rt, "chart/compare/stats/volume").as_deref(),
+        element_text(&rt, "chart/compare/stats/volume_up").as_deref(),
         Some("1.60×")
+    );
+    assert_eq!(
+        element_text(&rt, "chart/compare/stats/volume_down").as_deref(),
+        Some("0.40×")
     );
 }
 

@@ -182,8 +182,11 @@ fn compare_stats_counts_counter_trend_bars_against_shared_slots() {
     let stats = compare_stats(&pair, &btc);
     assert_eq!(stats.shared, 4, "the slot without a BTC bar is not shared");
     assert_eq!(stats.counter_up, 2);
-    let ratio = stats.volume_ratio.unwrap();
+    assert_eq!(stats.counter_down, 1);
+    let ratio = stats.up_volume_ratio.unwrap();
     assert!((ratio - 1.6).abs() < 1e-9, "mean 400 / median 250: {ratio}");
+    let down = stats.down_volume_ratio.unwrap();
+    assert!((down - 0.4).abs() < 1e-9, "mean 100 / median 250: {down}");
     let relative = stats.relative_pct.unwrap();
     assert!(
         (relative - 65.0).abs() < 1e-9,
@@ -199,20 +202,31 @@ fn compare_stats_keeps_exact_directions_and_empty_cases() {
     let stats = compare_stats(&pair, &btc);
     assert_eq!(stats.shared, 1);
     assert_eq!(stats.counter_up, 0);
-    assert_eq!(stats.volume_ratio, None, "no counter-trend bars");
+    assert_eq!(stats.counter_down, 0);
+    assert_eq!(stats.up_volume_ratio, None, "no counter-trend bars");
+    assert_eq!(stats.down_volume_ratio, None);
     assert!(stats.relative_pct.is_some());
+
+    // A flat pair against a rising BTC is not a counter-trend down bar either.
+    let flat_pair = vec![stat_candle(1, "5", "5", "10")];
+    let rising_btc = vec![Some(stat_candle(1, "4", "6", "10"))];
+    let stats = compare_stats(&flat_pair, &rising_btc);
+    assert_eq!(stats.counter_up, 0);
+    assert_eq!(stats.counter_down, 0);
 
     // A falling bar with no turnover cannot yield a multiple.
     let falling_btc = vec![Some(stat_candle(1, "2", "1.9", "10"))];
     let pair = vec![stat_candle(1, "1", "1.1", "")];
     let stats = compare_stats(&pair, &falling_btc);
     assert_eq!(stats.counter_up, 1);
-    assert_eq!(stats.volume_ratio, None);
+    assert_eq!(stats.up_volume_ratio, None);
+    assert_eq!(stats.down_volume_ratio, None);
 
     let empty = compare_stats(&[], &[]);
     assert_eq!(empty, crate::model::CompareStats::default());
     assert_eq!(empty.shared, 0);
-    assert_eq!(empty.volume_ratio, None);
+    assert_eq!(empty.up_volume_ratio, None);
+    assert_eq!(empty.down_volume_ratio, None);
     assert_eq!(empty.relative_pct, None);
 }
 
