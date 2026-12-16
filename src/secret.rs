@@ -21,6 +21,8 @@ use serde::{Deserialize, Serialize};
 mod android;
 #[cfg(target_os = "android")]
 pub use android::{forget, load, save};
+#[cfg(all(target_os = "macos", not(test)))]
+mod macos;
 
 /// One credential, one service: the account name beside it is the Cloudflare account id, which
 /// is what a credential manager shows for the entry.
@@ -60,6 +62,11 @@ fn store() -> rune::credentials::Credentials {
 #[cfg(not(target_os = "android"))]
 pub fn load() -> Option<Token> {
     let found = store().read(SERVICE).ok().flatten()?;
+    // A test uses the in-memory store and must never raise a system prompt.
+    #[cfg(all(target_os = "macos", not(test)))]
+    if !macos::confirm_access() {
+        return None;
+    }
     serde_json::from_slice(found.secret()).ok()
 }
 

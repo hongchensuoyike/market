@@ -31,6 +31,12 @@ hmac = "0.12"
 # Already in the graph through Rune's own Android host.
 jni-sys = "0.3"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# LocalAuthentication: ask for Touch ID before the saved R2 token is used.
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+
 
 [profile.dev.package."*"]
 debug = "line-tables-only"
