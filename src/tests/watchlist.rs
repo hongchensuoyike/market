@@ -446,6 +446,62 @@ fn the_drag_mode_moves_a_row_without_a_hold() {
 }
 
 #[test]
+fn the_drag_mode_buttons_move_a_row_to_the_top_or_bottom() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    for (symbol, base) in [
+        ("BTCUSDT", "BTC"),
+        ("ETHUSDT", "ETH"),
+        ("SOLUSDT", "SOL"),
+    ] {
+        state.seed_quote(
+            Watched::new(ExchangeId::Binance, symbol, base, "USDT"),
+            "49856.41000000",
+            4.44,
+            1_800_000_000_000,
+        );
+    }
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+    rt.state.set_list_mode(crate::app::ListMode::Reorder);
+    rt.invalidate();
+    rt.frame(0.0);
+    rt.settle_all();
+
+    // Both buttons sit to the left of the row's grip.
+    let [top_x, _, _, _] = rt.presented("watchlist/move-top/binance/SOLUSDT").unwrap().0;
+    let [bot_x, _, _, _] = rt.presented("watchlist/move-bottom/binance/SOLUSDT").unwrap().0;
+    let [grip_x, _, _, _] = rt.presented("watchlist/drag-slot/binance/SOLUSDT").unwrap().0;
+    assert!(top_x < bot_x && bot_x < grip_x, "buttons precede the grip: {top_x}, {bot_x}, {grip_x}");
+
+    press(&mut rt, "watchlist/move-top/binance/SOLUSDT");
+    let keys: Vec<String> = rt.state.watched.iter().map(|row| row.key()).collect();
+    assert_eq!(
+        keys,
+        ["binance/SOLUSDT", "binance/BTCUSDT", "binance/ETHUSDT"],
+        "the row jumps to the top"
+    );
+    assert_eq!(rt.state.mode, crate::app::ListMode::Reorder, "the mode stays on");
+
+    press(&mut rt, "watchlist/move-bottom/binance/SOLUSDT");
+    let keys: Vec<String> = rt.state.watched.iter().map(|row| row.key()).collect();
+    assert_eq!(
+        keys,
+        ["binance/BTCUSDT", "binance/ETHUSDT", "binance/SOLUSDT"],
+        "the row jumps to the bottom"
+    );
+    let saved: Vec<String> = rt.state.prefs.watched.iter().map(|row| row.key()).collect();
+    assert_eq!(saved, keys, "the new order is persisted");
+}
+
+#[test]
 fn the_delete_mode_puts_a_delete_button_where_the_price_was() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();

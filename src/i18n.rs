@@ -14,6 +14,10 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("watchlist.empty", ["Nothing watched yet", "还没有自选"]),
     ("watchlist.move_up", ["Move up", "上移"]),
     ("watchlist.move_down", ["Move down", "下移"]),
+    ("watchlist.top", ["Top", "置顶"]),
+    ("watchlist.bottom", ["Bottom", "置底"]),
+    ("watchlist.move_top", ["Move {{pair}} to top", "将 {{pair}} 置顶"]),
+    ("watchlist.move_bottom", ["Move {{pair}} to bottom", "将 {{pair}} 置底"]),
     ("watchlist.mode_reorder", ["Drag to sort", "拖动排序"]),
     ("watchlist.mode_delete", ["Batch delete", "批量删除"]),
     ("watchlist.delete", ["Delete {{pair}}", "删除 {{pair}}"]),
@@ -76,6 +80,10 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     (
         "sync.error.store",
         ["Couldn't save the token on this device", "无法把令牌保存到本机"],
+    ),
+    (
+        "sync.touch_id",
+        ["read your Cloudflare R2 credentials", "读取你的 Cloudflare R2 凭证"],
     ),
     ("settings.about", ["About", "关于"]),
     ("settings.version", ["Version {{version}}", "版本 {{version}}"]),

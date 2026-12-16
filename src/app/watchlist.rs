@@ -55,6 +55,23 @@ impl State {
         self.move_watched(index, target)
     }
 
+    /// Move a row straight to the top of the watchlist.
+    pub fn move_row_to_top(&mut self, key: &str) -> bool {
+        let Some(index) = self.watched.iter().position(|row| row.key() == key) else {
+            return false;
+        };
+        self.move_watched(index, 0)
+    }
+
+    /// Move a row straight to the bottom of the watchlist.
+    pub fn move_row_to_bottom(&mut self, key: &str) -> bool {
+        let Some(index) = self.watched.iter().position(|row| row.key() == key) else {
+            return false;
+        };
+        let last = self.watched.len().saturating_sub(1);
+        self.move_watched(index, last)
+    }
+
     pub fn remove(&mut self, key: &str) {
         self.sortable = SortableState::default();
         self.sortable_version = self.sortable_version.wrapping_add(1);

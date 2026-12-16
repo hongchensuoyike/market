@@ -8,7 +8,7 @@ use rune_kit::sortable::{
 
 use crate::app::{ListMode, Screen, State};
 use crate::model::Watched;
-use crate::theme::{self, AppTheme, metrics};
+use crate::theme::{self, AppTheme, lighten, metrics};
 use crate::ui::{self, icons};
 
 /// The drag mode's list key: its rows, virtual body, floating copy and insertion bar all hang
@@ -238,7 +238,7 @@ fn row_widget(
             if dragging {
                 drag_handle(t, &key)
             } else {
-                mode_grip(t, &key)
+                mode_actions(t, &key, &title)
             }
         } else if s.mode == ListMode::Delete {
             delete_button(t, &key, &title)
@@ -319,6 +319,60 @@ fn drag_handle(t: &AppTheme, key: &str) -> El {
         .a11y_hidden()
         .role("presentation")
         .child(icons::grip(17.0, t.on_brand))
+}
+
+/// The drag mode's trailing controls: one-tap move-to-top and move-to-bottom buttons to the
+/// left of the grip badge that says the row can be dragged.
+fn mode_actions(t: &AppTheme, key: &str, title: &str) -> El {
+    let top_key = key.to_owned();
+    let bottom_key = key.to_owned();
+    row()
+        .gap(6.0)
+        .center_y()
+        .child(order_button(
+            t,
+            format!("watchlist/move-top/{key}"),
+            crate::tf!("watchlist.move_top", &[("pair", &title)]),
+            crate::t!("watchlist.top"),
+            move |s: &mut State| {
+                s.move_row_to_top(&top_key);
+            },
+        ))
+        .child(order_button(
+            t,
+            format!("watchlist/move-bottom/{key}"),
+            crate::tf!("watchlist.move_bottom", &[("pair", &title)]),
+            crate::t!("watchlist.bottom"),
+            move |s: &mut State| {
+                s.move_row_to_bottom(&bottom_key);
+            },
+        ))
+        .child(mode_grip(t, key))
+}
+
+fn order_button(
+    t: &AppTheme,
+    key: String,
+    label: String,
+    text_label: &'static str,
+    on: impl Fn(&mut State) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(34.0)
+        .px(10.0)
+        .radius(11.0)
+        .center()
+        .fill(t.surface_2)
+        .border(1.0, t.line)
+        .hover(lighten(t.surface_2, t.dark))
+        .press(t.line_strong)
+        .motion(motion::SNAPPY)
+        .on_press(on)
+        .child(text(text_label).font(ui::CAPTION).color(t.text).truncate())
 }
 
 /// The drag mode's trailing control: a handle where the quote sits, so the row reads as
