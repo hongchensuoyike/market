@@ -625,9 +625,7 @@ fn highlight_columns(t: &AppTheme, key: String, n: usize, hover: Option<usize>) 
     for i in 0..n {
         let mut column = el().a11y_hidden().w_frac(1.0 / n as f32).h_full().center();
         if hover == Some(i) {
-            column = column
-                .fill(t.text.alpha(0.07))
-                .child(el().w(1.0).h_full().fill(t.text.alpha(0.22)));
+            column = column.child(el().w(1.0).h_full().fill(t.text.alpha(0.22)));
         }
         columns = columns.child(column);
     }
