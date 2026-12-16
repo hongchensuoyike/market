@@ -243,11 +243,17 @@ fn error(s: &mut State) {
 /// Sixty deterministic candles around `base`, oldest first: an offline series that still
 /// exercises both colours and a full price range.
 fn chart_candles(base: f32) -> Vec<Candle> {
+    chart_candles_at(base, 0.0)
+}
+
+/// The same deterministic series with its daily direction phase shifted, so a compare scene
+/// has bars where one side rises while the other falls.
+fn chart_candles_at(base: f32, phase: f32) -> Vec<Candle> {
     (0..60)
         .map(|i| {
             let t = i as f32;
             let open = base * (1.0 + (t * 0.23).sin() * 0.035) + t * 0.9;
-            let close = open * (1.0 + (t * 0.41 + 1.1).sin() * 0.012);
+            let close = open * (1.0 + (t * 0.41 + 1.1 + phase).sin() * 0.012);
             let high = open.max(close) * 1.006;
             let low = open.min(close) * 0.994;
             let volume = 1_500.0 + (t * 0.37).sin().abs() * 900.0;
@@ -342,7 +348,7 @@ fn chart_compare(s: &mut State) {
         eth,
         Interval::Day,
         chart_candles(1490.86),
-        chart_candles(49_856.41),
+        chart_candles_at(49_856.41, 2.0),
     );
     if let Some(chart) = &mut s.chart {
         chart.hover = Some(38);
@@ -358,7 +364,7 @@ fn chart_compare_zh(s: &mut State) {
         eth,
         Interval::Week,
         chart_candles(1490.86),
-        chart_candles(49_856.41),
+        chart_candles_at(49_856.41, 2.0),
     );
 }
 

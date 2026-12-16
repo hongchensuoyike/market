@@ -10,7 +10,8 @@ use rune::{
 
 use crate::app::{ChartPhase, ChartState, ChartView, State};
 use crate::model::{
-    Candle, FetchError, Interval, format_date, format_price, format_volume, format_year,
+    Candle, CompareStats, FetchError, Interval, compare_stats, format_date, format_pct,
+    format_price, format_volume, format_year,
 };
 use crate::theme::{AppTheme, change_colors};
 use crate::ui::{self, icons};
@@ -27,13 +28,13 @@ const PLOT_PAD_X: f32 = 12.0;
 /// The ready body's height: stats, volume row, the two plots, the date row and their gaps.
 /// Loading and failure use it so switching phases cannot resize the panel.
 const BODY_H: f32 = 320.0;
-/// Compare mode stacks two panels with no stats row. The cards are shorter than the single
-/// chart so the whole modal still fits the desktop window's 480 pt height floor.
-const COMPARE_CANDLE_H: f32 = 96.0;
-const COMPARE_VOL_H: f32 = 26.0;
-const COMPARE_VOL_GAP: f32 = 5.0;
-const COMPARE_PANEL_GAP: f32 = 8.0;
-const COMPARE_BODY_GAP: f32 = 6.0;
+/// Compare mode stacks two panels and their summary row. The cards are shorter than the
+/// single chart so the whole modal still fits the desktop window's 480 pt height floor.
+const COMPARE_CANDLE_H: f32 = 84.0;
+const COMPARE_VOL_H: f32 = 22.0;
+const COMPARE_VOL_GAP: f32 = 4.0;
+const COMPARE_PANEL_GAP: f32 = 6.0;
+const COMPARE_BODY_GAP: f32 = 4.0;
 const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
 
 /// The date under the plot: a fixed box kept centred on the pointed candle's vertical line, so
@@ -290,16 +291,73 @@ fn compare_body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El 
                     down,
                     true,
                 ));
+            let stats = compare_stats(&chart.candles, &chart.benchmark);
             col()
                 .key("chart/data")
                 .w_full()
                 .gap(COMPARE_BODY_GAP)
                 .child(plot)
                 .child(date(t, chart, index, candle))
+                .child(compare_summary(t, &stats))
         }
         (ChartPhase::Failed(error), _) => failed(t, error),
         _ => loading(t),
     }
+}
+
+/// Objective compare figures under the two charts: how many shared bars rose against a
+/// falling BTC, the turnover multiple on those bars, and the pair's excess window return.
+fn compare_summary(t: &AppTheme, stats: &CompareStats) -> El {
+    let count = if stats.shared == 0 {
+        "—".to_string()
+    } else {
+        format!("{}/{}", stats.counter_up, stats.shared)
+    };
+    let ratio = stats.volume_ratio.map_or_else(
+        || "—".to_string(),
+        |ratio| format!("{ratio:.2}×"),
+    );
+    let relative = stats
+        .relative_pct
+        .map_or_else(|| "—".to_string(), format_pct);
+    row()
+        .key("chart/compare/stats")
+        .w_full()
+        .gap(6.0)
+        .items_start()
+        .child(compare_stat(
+            t,
+            "up",
+            crate::t!("chart.compare_up"),
+            count,
+        ))
+        .child(compare_stat(
+            t,
+            "volume",
+            crate::t!("chart.compare_volume"),
+            ratio,
+        ))
+        .child(compare_stat(
+            t,
+            "relative",
+            crate::t!("chart.compare_relative"),
+            relative,
+        ))
+}
+
+fn compare_stat(t: &AppTheme, field: &str, label: &'static str, value: String) -> El {
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
+        .child(text(label).font(ui::MICRO).color(t.faint).truncate())
+        .child(
+            text(value)
+                .key(format!("chart/compare/stats/{field}"))
+                .font(VALUE)
+                .color(t.text)
+                .truncate(),
+        )
 }
 
 fn failed(t: &AppTheme, error: &FetchError) -> El {

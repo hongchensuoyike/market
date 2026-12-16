@@ -728,7 +728,8 @@ fn the_compare_view_shows_only_names_and_aligned_charts_and_fits_the_window_floo
     let [_, py, _, ph] = rt.presented("chart/panel").unwrap().0;
     assert!(py >= 0.0 && py + ph <= 480.0, "panel inside 480 pt: {py}+{ph}");
 
-    // Only the two names, the interval tabs, the switch and close: no stats or figures.
+    // The two names, the aligned charts and the objective summary: no single-chart stats or
+    // turnover figures.
     assert_eq!(
         element_text(&rt, "chart/head/names").as_deref(),
         Some("BTC · ETH")
@@ -755,20 +756,93 @@ fn the_compare_view_shows_only_names_and_aligned_charts_and_fits_the_window_floo
     assert!(rt.presented("chart/compare/toggle").is_some());
     assert!(rt.presented("chart/close").is_some());
     assert!(rt.presented("chart/date/value").is_some());
+    assert_eq!(
+        element_text(&rt, "chart/compare/stats/up").as_deref(),
+        Some("0/60"),
+        "identical directions have no counter-trend bars"
+    );
+    assert_eq!(
+        element_text(&rt, "chart/compare/stats/volume").as_deref(),
+        Some("—"),
+        "no counter-trend bars means no turnover multiple"
+    );
+    assert!(element_text(&rt, "chart/compare/stats/relative").is_some());
 
-    // Two stacked panels, BTC first, each candles above its own volume, one date under both.
+    // Two stacked panels, BTC first, each candles above its own volume, one date and the
+    // summary under both.
     let [bx, by, bw, bh] = rt.presented("chart/compare/btc/candles").unwrap().0;
     let [_, bvy, _, bvh] = rt.presented("chart/compare/btc/volume/plot").unwrap().0;
     let [cx, cy, cw, ch] = rt.presented("chart/compare/coin/candles").unwrap().0;
     let [_, cvy, _, cvh] = rt.presented("chart/compare/coin/volume/plot").unwrap().0;
     let [_, dy, _, dh] = rt.presented("chart/date").unwrap().0;
+    let [_, sy, _, sh] = rt.presented("chart/compare/stats").unwrap().0;
     assert!((bx - cx).abs() < 0.5 && (bw - cw).abs() < 0.5, "aligned widths");
     assert!(bh > 0.0 && ch > 0.0);
     assert!(by < bvy, "BTC volume sits under BTC candles");
     assert!(bvy + bvh <= cy + 0.5, "the pair panel follows the BTC panel");
     assert!(cy < cvy, "pair volume sits under pair candles");
     assert!(cvy + cvh <= dy + 0.5, "the shared date sits under both panels");
-    assert!(dy + dh <= py + ph, "the date stays inside the panel");
+    assert!(dy + dh <= sy + 0.5, "the summary sits under the date");
+    assert!(sy + sh <= py + ph, "the summary stays inside the panel");
+}
+
+#[test]
+fn the_compare_summary_shows_counter_trend_figures_under_the_charts() {
+    crate::i18n::set_locale(0);
+    let candle = |i: i64, open: &str, close: &str, quote_volume: &str| Candle {
+        time_ms: 1_767_225_600_000 + i * 86_400_000,
+        open: open.into(),
+        high: open.into(),
+        low: close.into(),
+        close: close.into(),
+        volume: "1".into(),
+        quote_volume: quote_volume.into(),
+    };
+    let coin = vec![
+        candle(0, "10", "12", "300"),
+        candle(1, "12", "11", "100"),
+        candle(2, "11", "13", "200"),
+        candle(3, "13", "16", "500"),
+    ];
+    let btc = vec![
+        candle(0, "100", "90", "0"),
+        candle(1, "90", "95", "0"),
+        candle(2, "95", "96", "0"),
+        candle(3, "96", "95", "0"),
+    ];
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_compare_chart(eth(), Interval::Day, coin, btc);
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 480.0),
+        rune::Env {
+            system_dark: true,
+            scale: 2.0,
+        },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let [_, py, _, ph] = rt.presented("chart/panel").unwrap().0;
+    assert!(py >= 0.0 && py + ph <= 480.0, "panel inside 480 pt: {py}+{ph}");
+    let [_dx, dy, _, dh] = rt.presented("chart/date").unwrap().0;
+    let [_sx, sy, _, sh] = rt.presented("chart/compare/stats").unwrap().0;
+    assert!(dy + dh <= sy + 0.5, "the summary sits under the date");
+    assert!(sy + sh <= py + ph, "the summary stays inside the panel");
+    assert_eq!(
+        element_text(&rt, "chart/compare/stats/up").as_deref(),
+        Some("2/4")
+    );
+    assert_eq!(
+        element_text(&rt, "chart/compare/stats/relative").as_deref(),
+        Some("+65.00%")
+    );
+    assert_eq!(
+        element_text(&rt, "chart/compare/stats/volume").as_deref(),
+        Some("1.60×")
+    );
 }
 
 #[test]

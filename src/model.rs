@@ -335,6 +335,91 @@ pub fn row_key(exchange: ExchangeId, symbol: &str) -> String {
     format!("{}/{}", exchange.id(), symbol)
 }
 
+/// Objective relative-strength figures for a compare chart. Every figure comes from the
+/// pair's own candles and the aligned BTC slots; nothing infers who traded.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CompareStats {
+    /// Slots where both the pair and BTC have a candle.
+    pub shared: usize,
+    /// Shared slots where the pair rose (close above open) while BTC fell (close below open).
+    pub counter_up: usize,
+    /// Mean turnover on the counter-up slots divided by the median turnover of all shared
+    /// slots. `None` when there are no counter-up bars or no usable turnover.
+    pub volume_ratio: Option<f64>,
+    /// The pair's return over the shared window minus BTC's, in percentage points.
+    pub relative_pct: Option<f64>,
+}
+
+/// Compare a pair with its aligned BTC benchmark, oldest first. Bar direction is decided from
+/// the exact decimal strings, matching the candle colours; only the two summary ratios parse
+/// a price into `f64`, and neither is shown as a price.
+pub fn compare_stats(candles: &[Candle], benchmark: &[Option<Candle>]) -> CompareStats {
+    let mut shared = 0usize;
+    let mut counter_up = 0usize;
+    let mut first: Option<(&Candle, &Candle)> = None;
+    let mut last: Option<(&Candle, &Candle)> = None;
+    let mut all_turnover = Vec::new();
+    let mut counter_turnover = Vec::new();
+    for (pair, slot) in candles.iter().zip(benchmark) {
+        let Some(btc) = slot.as_ref() else {
+            continue;
+        };
+        shared += 1;
+        if first.is_none() {
+            first = Some((pair, btc));
+        }
+        last = Some((pair, btc));
+        let counter = compare_price(&pair.close, &pair.open) == Ordering::Greater
+            && compare_price(&btc.close, &btc.open) == Ordering::Less;
+        if counter {
+            counter_up += 1;
+        }
+        if let Some(turnover) = positive_decimal(&pair.quote_volume) {
+            all_turnover.push(turnover);
+            if counter {
+                counter_turnover.push(turnover);
+            }
+        }
+    }
+
+    let volume_ratio = if counter_turnover.is_empty() || all_turnover.is_empty() {
+        None
+    } else {
+        all_turnover.sort_by(f64::total_cmp);
+        let mid = all_turnover.len() / 2;
+        let median = if all_turnover.len() % 2 == 0 {
+            (all_turnover[mid - 1] + all_turnover[mid]) / 2.0
+        } else {
+            all_turnover[mid]
+        };
+        let mean = counter_turnover.iter().sum::<f64>() / counter_turnover.len() as f64;
+        (median > 0.0 && mean.is_finite()).then_some(mean / median)
+    };
+
+    let relative_pct = (|| {
+        let (first_pair, first_btc) = first?;
+        let (last_pair, last_btc) = last?;
+        let pair_open = positive_decimal(&first_pair.open)?;
+        let btc_open = positive_decimal(&first_btc.open)?;
+        let pair_close = positive_decimal(&last_pair.close)?;
+        let btc_close = positive_decimal(&last_btc.close)?;
+        let value = ((pair_close / pair_open - 1.0) - (btc_close / btc_open - 1.0)) * 100.0;
+        value.is_finite().then_some(value)
+    })();
+
+    CompareStats {
+        shared,
+        counter_up,
+        volume_ratio,
+        relative_pct,
+    }
+}
+
+fn positive_decimal(raw: &str) -> Option<f64> {
+    let value = raw.trim().parse::<f64>().ok()?;
+    (value.is_finite() && value > 0.0).then_some(value)
+}
+
 /// Matches a benchmark series to the viewed series by K-line open time, one slot per viewed
 /// candle. A missing benchmark bar leaves an empty slot (`None`) rather than shifting the
 /// later bars, so both charts keep the same horizontal timeline. Both inputs are oldest first.

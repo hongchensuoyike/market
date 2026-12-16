@@ -1,8 +1,8 @@
 //! Formatting, queries, preferences and small model helpers.
 
 use crate::model::{
-    Candle, ExchangeId, FetchError, Pair, Watched, align_benchmark, format_pct, format_price,
-    normalize_query, rank_hit,
+    Candle, ExchangeId, FetchError, Pair, Watched, align_benchmark, compare_stats, format_pct,
+    format_price, normalize_query, rank_hit,
 };
 use crate::prefs::Prefs;
 
@@ -149,6 +149,71 @@ fn a_benchmark_aligns_by_open_time_not_by_index() {
     assert!(aligned[1].is_none(), "a missing BTC bar leaves a gap");
     assert_eq!(aligned[2].as_ref().unwrap().close, "300");
     assert_eq!(aligned[3].as_ref().unwrap().close, "400");
+}
+
+fn stat_candle(time_ms: i64, open: &str, close: &str, quote_volume: &str) -> Candle {
+    Candle {
+        time_ms,
+        open: open.into(),
+        high: open.into(),
+        low: close.into(),
+        close: close.into(),
+        volume: "1".into(),
+        quote_volume: quote_volume.into(),
+    }
+}
+
+#[test]
+fn compare_stats_counts_counter_trend_bars_against_shared_slots() {
+    let pair = vec![
+        stat_candle(1, "10", "12", "300"),
+        stat_candle(2, "12", "11", "100"),
+        stat_candle(3, "11", "13", "200"),
+        stat_candle(4, "13", "14", "999"),
+        stat_candle(5, "14", "16", "500"),
+    ];
+    let btc = vec![
+        Some(stat_candle(1, "100", "90", "0")),
+        Some(stat_candle(2, "90", "95", "0")),
+        Some(stat_candle(3, "95", "96", "0")),
+        None,
+        Some(stat_candle(5, "96", "95", "0")),
+    ];
+    let stats = compare_stats(&pair, &btc);
+    assert_eq!(stats.shared, 4, "the slot without a BTC bar is not shared");
+    assert_eq!(stats.counter_up, 2);
+    let ratio = stats.volume_ratio.unwrap();
+    assert!((ratio - 1.6).abs() < 1e-9, "mean 400 / median 250: {ratio}");
+    let relative = stats.relative_pct.unwrap();
+    assert!(
+        (relative - 65.0).abs() < 1e-9,
+        "pair +60% minus BTC -5%: {relative}"
+    );
+}
+
+#[test]
+fn compare_stats_keeps_exact_directions_and_empty_cases() {
+    // Exact decimals: 1.10 -> 1.2 is up; BTC 2.00 -> 2 is flat, not down.
+    let pair = vec![stat_candle(1, "1.10", "1.2", "50")];
+    let btc = vec![Some(stat_candle(1, "2.00", "2", "10"))];
+    let stats = compare_stats(&pair, &btc);
+    assert_eq!(stats.shared, 1);
+    assert_eq!(stats.counter_up, 0);
+    assert_eq!(stats.volume_ratio, None, "no counter-trend bars");
+    assert!(stats.relative_pct.is_some());
+
+    // A falling bar with no turnover cannot yield a multiple.
+    let falling_btc = vec![Some(stat_candle(1, "2", "1.9", "10"))];
+    let pair = vec![stat_candle(1, "1", "1.1", "")];
+    let stats = compare_stats(&pair, &falling_btc);
+    assert_eq!(stats.counter_up, 1);
+    assert_eq!(stats.volume_ratio, None);
+
+    let empty = compare_stats(&[], &[]);
+    assert_eq!(empty, crate::model::CompareStats::default());
+    assert_eq!(empty.shared, 0);
+    assert_eq!(empty.volume_ratio, None);
+    assert_eq!(empty.relative_pct, None);
 }
 
 #[test]
