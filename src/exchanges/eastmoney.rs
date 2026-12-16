@@ -56,6 +56,9 @@ const QUOTE_BATCH: usize = 80;
 /// portal throttles by IP with silent connection drops, so listed rows refresh at most every
 /// 15 seconds while the crypto feeds keep the user's own refresh interval.
 const QUOTE_MIN_INTERVAL: Duration = Duration::from_secs(15);
+/// After a failed portal request, wait five minutes before trying the portal again. Retrying
+/// while the IP is throttled extends the ban; the footer keeps showing the error meanwhile.
+const QUOTE_ERROR_COOLDOWN: Duration = Duration::from_secs(300);
 /// Date, open, close, high, low, volume, turnover. Eastmoney orders open, close, high, low.
 const KLINE_FIELDS: &str = "f51,f52,f53,f54,f55,f56,f57";
 /// `end` far in the future plus `lmt` is the only pair that returns the last *n* bars: with
@@ -102,7 +105,12 @@ impl Eastmoney {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(last) = pacing.last_attempt {
-                if last.elapsed() < QUOTE_MIN_INTERVAL {
+                let wait = if pacing.last_error.is_some() {
+                    QUOTE_ERROR_COOLDOWN
+                } else {
+                    QUOTE_MIN_INTERVAL
+                };
+                if last.elapsed() < wait {
                     if let Some(error) = pacing.last_error {
                         return Err(error);
                     }
