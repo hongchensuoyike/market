@@ -459,6 +459,8 @@ and be reset.
 
 ## Git
 
+- This repository is never public on GitHub: it must stay private. Never change its
+  visibility to public or publish it anywhere public.
 - Commit every finished code change to the local repository (`git add -A && git commit`); do not
   leave work uncommitted.
 - The market tree has no `.git` yet (a `.gitignore` is in place): initialise one before relying
