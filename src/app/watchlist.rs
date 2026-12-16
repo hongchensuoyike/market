@@ -9,13 +9,13 @@ impl State {
         self.add(hit.watched());
     }
 
-    /// Add a row. The new row goes to the top of the watchlist.
+    /// Add a row. The new row goes to the end of the watchlist.
     pub fn add(&mut self, row: Watched) {
         let key = row.key();
         if self.watched.iter().any(|watched| watched.key() == key) {
             return;
         }
-        self.watched.insert(0, row);
+        self.watched.push(row);
         self.persist();
         self.watchlist_changed();
     }

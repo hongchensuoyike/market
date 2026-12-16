@@ -31,12 +31,6 @@ hmac = "0.12"
 # Already in the graph through Rune's own Android host.
 jni-sys = "0.3"
 
-# Cargo does not inherit [patch.crates-io] from dependencies; patch from the same sibling
-# checkout as `rune` so one tree carries everything.
-[patch.crates-io]
-wgpu = { path = "../rune/vendor/wgpu" }
-wgpu-hal = { path = "../rune/vendor/wgpu-hal" }
-naga = { path = "../rune/vendor/naga" }
 
 [profile.dev.package."*"]
 debug = "line-tables-only"

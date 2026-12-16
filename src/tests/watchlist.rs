@@ -4,6 +4,20 @@ use super::support::*;
 use crate::model::{ExchangeId, Watched};
 
 #[test]
+fn new_rows_append_to_the_end() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.add(Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"));
+    state.add(Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"));
+    state.add(Watched::new(ExchangeId::Binance, "SOLUSDT", "SOL", "USDT"));
+    let keys: Vec<String> = state.watched.iter().map(|row| row.key()).collect();
+    assert_eq!(keys, ["binance/BTCUSDT", "binance/ETHUSDT", "binance/SOLUSDT"]);
+    let saved: Vec<String> = state.prefs.watched.iter().map(|row| row.key()).collect();
+    assert_eq!(saved, keys);
+}
+
+#[test]
 fn ctrl_arrow_keys_move_the_focused_row() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
