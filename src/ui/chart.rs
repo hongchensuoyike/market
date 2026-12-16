@@ -460,6 +460,11 @@ fn volume(t: &AppTheme, candle: &Candle) -> El {
 }
 
 fn figure(t: &AppTheme, field: &str, label: &'static str, raw: &str) -> El {
+    let shown = if raw.trim().is_empty() {
+        "—".to_string()
+    } else {
+        format_volume(raw)
+    };
     row()
         .grow(1.0)
         .min_w(0.0)
@@ -467,7 +472,7 @@ fn figure(t: &AppTheme, field: &str, label: &'static str, raw: &str) -> El {
         .center_y()
         .child(text(label).font(ui::MICRO).color(t.faint).truncate())
         .child(
-            text(format_volume(raw))
+            text(shown)
                 .key(format!("chart/volume/{field}"))
                 .font(ui::CAPTION.mono())
                 .color(t.text)

@@ -582,11 +582,11 @@ fn the_compare_toggle_is_offered_only_for_non_btc_crypto_pairs() {
             false,
         ),
         (
-            Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+            Watched::listed(ExchangeId::UsStock, "usAAPL.OQ", "AAPL", "苹果"),
             false,
         ),
         (
-            Watched::listed(ExchangeId::Index, "100.NDX", "NDX", "纳斯达克"),
+            Watched::listed(ExchangeId::Index, "usNDX", "NDX", "纳斯达克"),
             false,
         ),
     ];

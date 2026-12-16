@@ -4,8 +4,8 @@ A personal, read-only market viewer built with Rune (Rust GPU UI). It is a 390 �
 phone-shaped column on desktop, a full screen on a phone, and a fixed-width column on a tablet.
 Two tabs, Watchlist and Settings; search is a page the watchlist's own bar opens. Crypto
 pairs come from the public Binance/OKX spot
-endpoints; US-listed shares, Chinese A-shares and share indices come from Eastmoney's public
-quote endpoints. Prices only: the app is a watchlist and an add control, not a place to read a
+endpoints; US-listed shares, Chinese A-shares and share indices come from Tencent's public
+quote, K-line and search endpoints. Prices only: the app is a watchlist and an add control, not a place to read a
 coin's profile. No accounts, trading or trading keys: the only credential the app holds is an
 optional Cloudflare R2 token for syncing the watchlist between devices.
 
@@ -63,7 +63,7 @@ src/view.rs      root column, desktop titlebar, chart/clear layers
 src/ui/          kit (type/cards/buttons), chrome (titlebar/tabs/footer), watchlist,
                  chart (K-line modal), search, settings
 src/model.rs     Pair/Watched/Quote, price and percent formatting, query normalization
-src/exchanges/   Registry + Binance/OKX/Eastmoney adapters, process-wide instrument caches
+src/exchanges/   Registry + Binance/OKX/Tencent adapters, process-wide instrument caches
 src/prefs.rs     prefs.json and quotes.json
 src/secret.rs    the platform's credential store: the R2 token, and Android's Keystore seal
 src/sync/        the R2 sync: r2.json, the object format, SigV4 signing, upload ledger
@@ -169,19 +169,22 @@ assets/app-icon/ the app icon master, its PNG set and the Windows .ico
   year. Every price comes from the exchange's raw decimal string like every other price.
 - Prices are displayed from the exchange's raw decimal string. Never route a price through
   `f64`; only the 24h change may be `f64`. A source that sends a scaled integer carries its
-  own decimal places (`f59` for a share), and `shift_decimal` restores the string exactly.
-- A row is either a pair or a listed share. A share's symbol is the source's own instrument id
-  (`105.AAPL`, `1.600000`), its quote half is the currency it trades in, and its row reads the
-  code (`AAPL`, `600000`) above the venue's name for it (`苹果`, `浦发银行`) — no invented
-  ticker, no reconstructed id, no English name the source does not have. Its K-lines are
-  unadjusted (`fqt=0`): forward adjustment walks long dividend histories below zero. A-share
+  own decimal places, and `shift_decimal` restores the string exactly.
+- A row is either a pair or a listed share. A share's symbol is Tencent's own instrument id
+  (`usAAPL.OQ`, `sh600000`, `usNDX`), its quote half is the currency it trades in, and its row
+  reads the code (`AAPL`, `600000`) above the venue's name for it (`苹果`, `浦发银行`) — no
+  invented ticker, no reconstructed id, no English name the source does not have. Its K-lines
+  are unadjusted: A-share shares ask Tencent's K-line endpoint without a forward-adjust
+  suffix, US shares use the raw `kline/kline` endpoint, and only US indices use the adjusted
+  endpoint because Tencent's raw US-index endpoint returns just the current bar. A-share
   volume arrives in lots, so the adapter shifts it to shares before it becomes a candle; US
-  volume is already shares. The lot unit follows the instrument's own secid prefix (`1.`/`0.`
-  are lots, `105.`–`107.`, `100.`, `251.` are shares), not the source it came from. An index is
-  the same kind of row with its halves swapped — its name is the title and its code the line
-  under it, since nobody knows an index by `000300` — and its quote half is `PTS`, not a
-  currency. Search keeps a result only in the class the source asked for (`AStock` /
-  `UsStock` for a share market, `Index` / `UniversalIndex` / `NDI` for indices).
+  volume is already shares. The lot unit follows the symbol's market prefix (`sh`/`sz`/`bj`
+  are lots, `us` is shares), not the source it came from. Tencent publishes no turnover in its
+  K-lines, so a listed candle's turnover is empty (shown as `—`). An index is the same kind of
+  row with its halves swapped — its name is the title and its code the line under it, since
+  nobody knows an index by `000300` — and its quote half is `PTS`, not a currency. Search keeps
+  a result only in the class the source asked for (A-share shares, US shares, or indices with
+  type `ZS`).
 - The app icon is one master (`assets/app-icon/app-icon.svg`): `build.rs` embeds
   `app-icon.ico` as the Windows executable's icon resource, id 1 (Explorer's file icon), and
   `src/icon.rs` hands each window its icon — that resource on Windows, else the bundled 256 px

@@ -139,7 +139,7 @@ fn a_downloaded_revision_replaces_the_local_list_and_its_cached_quotes() {
 fn a_watchlist_object_round_trips_and_refuses_foreign_bytes() {
     let rows = vec![
         Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
-        Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
+        Watched::listed(ExchangeId::CnStock, "sh600000", "600000", "浦发银行"),
     ];
     let bytes = crate::sync::encode("9f2c", &rows).unwrap();
     assert_eq!(

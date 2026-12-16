@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 pub enum ExchangeId {
     Binance,
     Okx,
-    /// US-listed shares and ETFs, quoted by Eastmoney.
+    /// US-listed shares and ETFs, quoted by Tencent.
     UsStock,
-    /// Shanghai, Shenzhen and Beijing listed shares, quoted by Eastmoney.
+    /// Shanghai, Shenzhen and Beijing listed shares, quoted by Tencent.
     CnStock,
     /// Share and equity indices from the same portal: the A-share indices and the US ones.
     Index,
@@ -122,7 +122,7 @@ impl Watched {
         }
     }
 
-    /// A listed instrument: `symbol` is the source's own id (`105.AAPL`, `1.600000`, `100.NDX`),
+    /// A listed instrument: `symbol` is the source's own id (`usAAPL.OQ`, `sh600000`, `usNDX`),
     /// `code` the ticker or index code it is quoted under, and the quote half is that source's
     /// unit — a currency for a share, points for an index.
     pub fn listed(
@@ -264,13 +264,13 @@ impl Interval {
         }
     }
 
-    /// Eastmoney's K-line period. A share has no yearly bar either, so a year is folded from
+    /// Tencent's K-line period. A share has no yearly bar either, so a year is folded from
     /// the monthly one the same way the pairs are.
-    pub fn eastmoney(self) -> &'static str {
+    pub fn tencent(self) -> &'static str {
         match self {
-            Interval::Day => "101",
-            Interval::Week => "102",
-            Interval::Month | Interval::Year => "103",
+            Interval::Day => "day",
+            Interval::Week => "week",
+            Interval::Month | Interval::Year => "month",
         }
     }
 }
@@ -586,6 +586,10 @@ fn compare_price(a: &str, b: &str) -> Ordering {
 }
 
 fn sum_volume(current: &str, add: &str) -> String {
+    // A source that publishes no turnover leaves both empty; keep the fold empty too.
+    if current.trim().is_empty() || add.trim().is_empty() {
+        return String::new();
+    }
     let total = current.trim().parse::<f64>().unwrap_or(0.0)
         + add.trim().parse::<f64>().unwrap_or(0.0);
     format!("{total:.8}")

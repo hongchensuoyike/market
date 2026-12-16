@@ -76,7 +76,7 @@ fn search_groups_the_indices_before_every_other_source() {
         },
         crate::model::SearchHit {
             exchange: ExchangeId::Index,
-            symbol: "1.000300".into(),
+            symbol: "sh000300".into(),
             base: "000300".into(),
             quote: "PTS".into(),
             name: "沪深300".into(),
@@ -91,7 +91,7 @@ fn search_groups_the_indices_before_every_other_source() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let index = rt.presented("search/hit/index/1.000300").unwrap().0[1];
+    let index = rt.presented("search/hit/index/sh000300").unwrap().0[1];
     let binance = rt.presented("search/hit/binance/ADAUSDT").unwrap().0[1];
     assert!(index < binance, "the index group leads: {index} vs {binance}");
 

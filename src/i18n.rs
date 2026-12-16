@@ -86,7 +86,7 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ),
     ("settings.about", ["About", "关于"]),
     ("settings.version", ["Version {{version}}", "版本 {{version}}"]),
-    ("settings.source", ["Prices from Binance, OKX and Eastmoney", "价格来自 Binance、OKX、东方财富"]),
+    ("settings.source", ["Prices from Binance, OKX and Tencent", "价格来自 Binance、OKX、腾讯"]),
     ("settings.clear", ["Clear watchlist", "清空自选"]),
     ("settings.clear_title", ["Clear the watchlist?", "清空自选？"]),
     ("common.delete", ["Delete", "删除"]),

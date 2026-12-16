@@ -110,9 +110,9 @@ fn only_non_btc_crypto_pairs_compare_against_their_exchanges_btc() {
     for row in [
         Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
         Watched::new(ExchangeId::Okx, "BTC-USDC", "BTC", "USDC"),
-        Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
-        Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
-        Watched::listed(ExchangeId::Index, "100.NDX", "NDX", "纳斯达克"),
+        Watched::listed(ExchangeId::UsStock, "usAAPL.OQ", "AAPL", "苹果"),
+        Watched::listed(ExchangeId::CnStock, "sh600000", "600000", "浦发银行"),
+        Watched::listed(ExchangeId::Index, "usNDX", "NDX", "纳斯达克"),
     ] {
         assert!(!row.can_compare(), "{} has no BTC benchmark", row.key());
         assert!(row.btc_benchmark().is_none());

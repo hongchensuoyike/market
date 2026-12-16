@@ -4,7 +4,7 @@
 //! reported separately so the other one keeps working.
 
 pub(crate) mod binance;
-pub(crate) mod eastmoney;
+pub(crate) mod tencent;
 pub(crate) mod okx;
 
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use crate::model::{
 };
 
 pub use binance::Binance;
-pub use eastmoney::Eastmoney;
+pub use tencent::Tencent;
 pub use okx::Okx;
 
 #[derive(Clone, Debug, Default)]
@@ -35,34 +35,25 @@ pub struct FeedOutcome {
 pub struct Registry {
     binance: Binance,
     okx: Okx,
-    /// One adapter for both stock sources: a US listing and a Chinese one are the same
-    /// portal, the same request shape and the same id space (105.AAPL, 1.600000).
-    eastmoney: Eastmoney,
-}
-
-/// The portal's quote hosts drop a connection whose User-Agent is not browser-like, so the
-/// listed-share adapter presents a normal desktop browser string while the crypto adapters
-/// keep the app's own. No cookies or credentials are sent.
-const EASTMONEY_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-
-fn agent_with(user_agent: &str) -> Agent {
-    let mut builder = Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(10)))
-        .user_agent(user_agent);
-    // Respect the usual outbound proxy variables; no in-app proxy settings page.
-    if let Some(proxy) = proxy_from_env() {
-        builder = builder.proxy(Some(proxy));
-    }
-    builder.build().new_agent()
+    /// One adapter for the listed sources: US shares, A-shares and share indices come from
+    /// Tencent's public quote, K-line and search endpoints.
+    tencent: Tencent,
 }
 
 impl Registry {
     pub fn new() -> Self {
-        let agent = agent_with("market/0.1 (personal)");
+        let mut builder = Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .user_agent("market/0.1 (personal)");
+        // Respect the usual outbound proxy variables; no in-app proxy settings page.
+        if let Some(proxy) = proxy_from_env() {
+            builder = builder.proxy(Some(proxy));
+        }
+        let agent = builder.build().new_agent();
         Self {
             binance: Binance::new(agent.clone()),
-            okx: Okx::new(agent),
-            eastmoney: Eastmoney::new(agent_with(EASTMONEY_UA)),
+            okx: Okx::new(agent.clone()),
+            tencent: Tencent::new(agent),
         }
     }
 
@@ -81,7 +72,7 @@ impl Registry {
                 ExchangeId::Binance => self.binance.search(query, 15),
                 ExchangeId::Okx => self.okx.search(query, 15),
                 ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index => {
-                    self.eastmoney.search(query, exchange, 15)
+                    self.tencent.search(query, exchange, 15)
                 }
             };
             match result {
@@ -115,7 +106,7 @@ impl Registry {
             ExchangeId::Binance => self.binance.candles(symbol, interval, limit),
             ExchangeId::Okx => self.okx.candles(symbol, interval, limit),
             ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index => {
-                self.eastmoney.candles(symbol, interval, limit)
+                self.tencent.candles(symbol, interval, limit)
             }
         }?;
         Ok(if interval == Interval::Year {
@@ -142,15 +133,15 @@ impl Registry {
                 Err(error) => out.errors.push((exchange, error)),
             }
         }
-        // All listed instruments share one portal request, whatever their class: one
-        // request per refresh instead of one concurrent request per row.
+        // All listed instruments share one Tencent request, whatever their class: one
+        // request per refresh instead of one request per row.
         let listed: Vec<Watched> = rows
             .iter()
             .filter(|row| matches!(row.exchange, ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index))
             .cloned()
             .collect();
         if !listed.is_empty() {
-            match self.eastmoney.quotes(&listed) {
+            match self.tencent.quotes(&listed) {
                 Ok(quotes) => out.quotes.extend(quotes),
                 Err(error) => {
                     for exchange in [ExchangeId::UsStock, ExchangeId::CnStock, ExchangeId::Index] {
@@ -183,11 +174,11 @@ pub(crate) fn proxy_from_env() -> Option<ureq::Proxy> {
         .and_then(|url| ureq::Proxy::new(&url).ok())
 }
 
-fn get_json<T: serde::de::DeserializeOwned>(
+fn get_bytes(
     agent: &Agent,
     url: &str,
     query: &[(&str, &str)],
-) -> Result<T, FetchError> {
+) -> Result<Vec<u8>, FetchError> {
     let mut request = agent.get(url).header("accept", "application/json");
     for (key, value) in query {
         request = request.query(*key, *value);
@@ -195,13 +186,32 @@ fn get_json<T: serde::de::DeserializeOwned>(
     let mut response = request.call().map_err(map_ureq)?;
     // Binance's exchangeInfo is ~18 MB decompressed; the default reader caps bodies at
     // 10 MB. Every endpoint here is small except that one, so one generous ceiling is fine.
-    let text = response
+    response
         .body_mut()
         .with_config()
         .limit(32 * 1024 * 1024)
-        .read_to_string()
-        .map_err(|_| FetchError::Network)?;
-    serde_json::from_str(&text).map_err(|_| FetchError::Parse)
+        .read_to_vec()
+        .map_err(|_| FetchError::Network)
+}
+
+pub(crate) fn get_json<T: serde::de::DeserializeOwned>(
+    agent: &Agent,
+    url: &str,
+    query: &[(&str, &str)],
+) -> Result<T, FetchError> {
+    let bytes = get_bytes(agent, url, query)?;
+    serde_json::from_slice(&bytes).map_err(|_| FetchError::Parse)
+}
+
+/// Tencent returns its quote and search bodies in GBK; decode them before splitting fields.
+pub(crate) fn get_gbk(
+    agent: &Agent,
+    url: &str,
+    query: &[(&str, &str)],
+) -> Result<String, FetchError> {
+    let bytes = get_bytes(agent, url, query)?;
+    let (text, _, _) = encoding_rs::GBK.decode(&bytes);
+    Ok(text.into_owned())
 }
 
 fn map_ureq(error: ureq::Error) -> FetchError {

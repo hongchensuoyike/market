@@ -144,25 +144,25 @@ fn watchlist_zh(s: &mut State) {
 /// same rows' own names under them.
 fn fill_stocks(s: &mut State) {
     s.seed_quote(
-        Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        Watched::listed(ExchangeId::UsStock, "usAAPL.OQ", "AAPL", "苹果"),
         "352.270",
         0.84,
         NOW,
     );
     s.seed_quote(
-        Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
+        Watched::listed(ExchangeId::CnStock, "sh600000", "600000", "浦发银行"),
         "10.27",
         -0.48,
         NOW,
     );
     s.seed_quote(
-        Watched::listed(ExchangeId::UsStock, "105.NVDA", "NVDA", "英伟达"),
+        Watched::listed(ExchangeId::UsStock, "usNVDA.OQ", "NVDA", "英伟达"),
         "132.820",
         2.31,
         NOW,
     );
     s.seed_quote(
-        Watched::listed(ExchangeId::CnStock, "0.300750", "300750", "宁德时代"),
+        Watched::listed(ExchangeId::CnStock, "sz300750", "300750", "宁德时代"),
         "202.12",
         1.17,
         NOW,
@@ -186,25 +186,25 @@ fn fill_indices(s: &mut State) {
         NOW,
     );
     s.seed_quote(
-        Watched::listed(ExchangeId::Index, "0.399001", "399001", "深证成指"),
+        Watched::listed(ExchangeId::Index, "sz399001", "399001", "深证成指"),
         "11542.63",
         0.71,
         NOW,
     );
     s.seed_quote(
-        Watched::listed(ExchangeId::Index, "100.NDX", "NDX", "纳斯达克"),
+        Watched::listed(ExchangeId::Index, "usNDX", "NDX", "纳斯达克"),
         "20842.15",
         0.36,
         NOW,
     );
     s.seed_quote(
-        Watched::listed(ExchangeId::Index, "100.DJIA", "DJIA", "道琼斯"),
+        Watched::listed(ExchangeId::Index, "usDJI", "DJI", "道琼斯"),
         "44632.44",
         -0.12,
         NOW,
     );
     s.seed_quote(
-        Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
+        Watched::listed(ExchangeId::CnStock, "sh600000", "600000", "浦发银行"),
         "10.27",
         -0.48,
         NOW,
@@ -368,7 +368,7 @@ fn chart_stocks(s: &mut State) {
     fill(s);
     fill_stocks(s);
     s.seed_chart(
-        Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        Watched::listed(ExchangeId::UsStock, "usAAPL.OQ", "AAPL", "苹果"),
         Interval::Day,
         chart_candles(352.27),
     );
@@ -460,21 +460,21 @@ fn search_stocks(s: &mut State) {
         },
         SearchHit {
             exchange: ExchangeId::UsStock,
-            symbol: "106.BABA".into(),
+            symbol: "usBABA.N".into(),
             base: "BABA".into(),
             quote: "USD".into(),
             name: "阿里巴巴".into(),
         },
         SearchHit {
             exchange: ExchangeId::CnStock,
-            symbol: "1.600004".into(),
+            symbol: "sh600004".into(),
             base: "600004".into(),
             quote: "CNY".into(),
             name: "白云机场".into(),
         },
         SearchHit {
             exchange: ExchangeId::Index,
-            symbol: "0.399006".into(),
+            symbol: "sz399006".into(),
             base: "399006".into(),
             quote: "PTS".into(),
             name: "创业板指".into(),
