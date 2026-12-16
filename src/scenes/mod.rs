@@ -26,6 +26,9 @@ pub const SCENES: &[Scene] = &[
     ("chart-hover", chart_hover),
     ("chart-year", chart_year),
     ("chart-zh", chart_zh),
+    ("chart-eth", chart_eth),
+    ("chart-compare", chart_compare),
+    ("chart-compare-zh", chart_compare_zh),
     ("chart-stocks", chart_stocks),
     ("chart-loading", chart_loading),
     ("chart-failed", chart_failed),
@@ -314,6 +317,49 @@ fn chart_zh(s: &mut State) {
     s.scene_state();
     fill(s);
     s.seed_chart(btc(), Interval::Week, chart_candles(49_856.41));
+}
+
+/// A non-BTC pair alone, so the header shows the compare switch beside the title.
+fn chart_eth(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    s.seed_chart(
+        Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"),
+        Interval::Day,
+        chart_candles(1490.86),
+    );
+}
+
+/// ETH against BTC on the same exchange, both on the same day timeline, with one candle
+/// pointed so both locator lines and the shared date show.
+fn chart_compare(s: &mut State) {
+    i18n::set_locale(0);
+    s.scene_state();
+    fill(s);
+    let eth = Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT");
+    s.seed_compare_chart(
+        eth,
+        Interval::Day,
+        chart_candles(1490.86),
+        chart_candles(49_856.41),
+    );
+    if let Some(chart) = &mut s.chart {
+        chart.hover = Some(38);
+    }
+}
+
+fn chart_compare_zh(s: &mut State) {
+    i18n::set_locale(1);
+    s.scene_state();
+    fill(s);
+    let eth = Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT");
+    s.seed_compare_chart(
+        eth,
+        Interval::Week,
+        chart_candles(1490.86),
+        chart_candles(49_856.41),
+    );
 }
 
 fn chart_stocks(s: &mut State) {

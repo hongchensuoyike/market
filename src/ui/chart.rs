@@ -8,11 +8,11 @@ use rune::{
     Align, Color, Drag, El, Key, KeyEvent, Shape, TextStyle, canvas_with, col, el, row, text,
 };
 
-use crate::app::{ChartPhase, ChartState, State};
+use crate::app::{ChartPhase, ChartState, ChartView, State};
 use crate::model::{
-    Candle, Interval, format_date, format_price, format_volume, format_year,
+    Candle, FetchError, Interval, format_date, format_price, format_volume, format_year,
 };
-use crate::theme::{AppTheme, change_colors};
+use crate::theme::{AppTheme, change_colors, lighten};
 use crate::ui::{self, icons};
 
 /// The candle plot's height in points. The loading and failure states keep the whole body, so
@@ -27,6 +27,13 @@ const PLOT_PAD_X: f32 = 12.0;
 /// The ready body's height: stats, volume row, the two plots, the date row and their gaps.
 /// Loading and failure use it so switching phases cannot resize the panel.
 const BODY_H: f32 = 320.0;
+/// Compare mode stacks two panels with no stats row. The cards are shorter than the single
+/// chart so the whole modal still fits the desktop window's 480 pt height floor.
+const COMPARE_CANDLE_H: f32 = 96.0;
+const COMPARE_VOL_H: f32 = 26.0;
+const COMPARE_VOL_GAP: f32 = 5.0;
+const COMPARE_PANEL_GAP: f32 = 8.0;
+const COMPARE_BODY_GAP: f32 = 6.0;
 const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
 
 /// The date under the plot: a fixed box kept centred on the pointed candle's vertical line, so
@@ -42,6 +49,11 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
         return el().key("chart/absent");
     };
     let (up, down) = change_colors(t, s.up_color());
+    let content = if chart.view == ChartView::Compare {
+        compare_body(t, chart, up, down)
+    } else {
+        body(t, chart, up, down)
+    };
     let panel = col()
         .key("chart/panel")
         .w_frac(0.9)
@@ -57,7 +69,7 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
         .on_escape(|s: &mut State, _| s.close_chart())
         .child(head(s, t, chart))
         .child(intervals(s, t))
-        .child(body(t, chart, up, down));
+        .child(content);
     el()
         .key("chart/scrim")
         .absolute(0.0, 0.0)
@@ -69,7 +81,27 @@ pub fn sheet(s: &State, t: &AppTheme) -> El {
 }
 
 fn head(s: &State, t: &AppTheme, chart: &ChartState) -> El {
-    row()
+    if chart.view == ChartView::Compare {
+        // The compare view carries the two names and the controls only: no avatar, no
+        // exchange line, no figures.
+        return row()
+            .key("chart/head")
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                text(format!("BTC · {}", chart.row.title()))
+                    .key("chart/head/names")
+                    .font(ui::HEADING)
+                    .color(t.text)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .child(compare_toggle(t, true))
+            .child(close_button(t));
+    }
+    let mut header = row()
         .key("chart/head")
         .w_full()
         .gap(8.0)
@@ -92,15 +124,59 @@ fn head(s: &State, t: &AppTheme, chart: &ChartState) -> El {
                         .color(t.faint)
                         .truncate(),
                 ),
-        )
-        .child(ui::soft_icon(
-            t,
-            "chart/close",
-            crate::t!("common.close"),
-            icons::close(13.0, t.muted),
-            false,
-            |s: &mut State| s.close_chart(),
-        ))
+        );
+    if chart.row.can_compare() {
+        header = header.child(compare_toggle(t, false));
+    }
+    header.child(close_button(t))
+}
+
+fn close_button(t: &AppTheme) -> El {
+    ui::soft_icon(
+        t,
+        "chart/close",
+        crate::t!("common.close"),
+        icons::close(13.0, t.muted),
+        false,
+        |s: &mut State| s.close_chart(),
+    )
+}
+
+/// The compare switch in the header: only rows with a BTC benchmark get it, and pressing it
+/// again returns to the plain K-line modal.
+fn compare_toggle(t: &AppTheme, active: bool) -> El {
+    let label = crate::t!("chart.compare");
+    let button = row()
+        .key("chart/compare/toggle")
+        .role("button")
+        .label(label)
+        .checked(active)
+        .focusable(true)
+        .h(30.0)
+        .px(10.0)
+        .center()
+        .radius(15.0)
+        .motion(motion::SNAPPY)
+        .on_press(|s: &mut State| s.toggle_chart_compare());
+    let button = if active {
+        button
+            .fill(t.brand_soft)
+            .border(1.0, t.brand.alpha(0.35))
+            .hover(t.brand.alpha(0.24))
+            .press(t.brand.alpha(0.30))
+    } else {
+        button
+            .fill(t.surface_2)
+            .border(1.0, t.line)
+            .hover(lighten(t.surface_2, t.dark))
+            .press(t.line_strong)
+    };
+    button.child(
+        text(label)
+            .font(ui::LABEL)
+            .color(if active { t.brand } else { t.text })
+            .truncate(),
+    )
 }
 
 fn intervals(s: &State, t: &AppTheme) -> El {
@@ -173,35 +249,139 @@ fn body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
             .child(volume(t, candle))
             .child(plots(t, chart, up, down))
             .child(date(t, chart, index, candle)),
-        (ChartPhase::Failed(error), _) => col()
-            .key("chart/data")
-            .w_full()
-            .h(BODY_H)
-            .center()
-            .gap(10.0)
-            .child(
-                text(crate::t!("chart.failed"))
-                    .font(ui::HEADING)
-                    .color(t.text),
-            )
-            .child(text(error.text()).font(ui::CAPTION).color(t.muted))
-            .child(
-                ui::secondary(t, crate::t!("feed.retry"), "chart/retry", |s: &mut State, _| {
-                    s.reload_chart()
-                })
-                .w(160.0),
-            ),
-        _ => col()
-            .key("chart/data")
-            .w_full()
-            .h(BODY_H)
-            .center()
-            .child(
-                text(crate::t!("chart.loading"))
-                    .font(ui::BODY)
-                    .color(t.muted),
-            ),
+        (ChartPhase::Failed(error), _) => failed(t, error),
+        _ => loading(t),
     }
+}
+
+/// The compare body: BTC above the viewed pair, both aligned on the same timeline, with the
+/// shared date row beneath. No stats, figures or price boxes.
+fn compare_body(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
+    match (&chart.phase, read(chart)) {
+        (ChartPhase::Ready, Some((index, candle))) => {
+            let n = chart.candles.len();
+            let hover = chart.hover.filter(|i| *i < n);
+            let coin = PlotSlots::Full(Rc::new(chart.candles.clone()));
+            let btc = PlotSlots::Sparse(Rc::new(chart.benchmark.clone()));
+            let plot = col()
+                .key("chart/compare")
+                .role("img")
+                .label(crate::tf!(
+                    "chart.compare_candles",
+                    &[("pair", &chart.row.title())]
+                ))
+                .focusable(true)
+                .w_full()
+                .gap(COMPARE_PANEL_GAP);
+            let plot = scrub(plot, n)
+                .child(compare_panel(
+                    t,
+                    "chart/compare/btc",
+                    "BTC",
+                    btc,
+                    hover,
+                    up,
+                    down,
+                    false,
+                ))
+                .child(compare_panel(
+                    t,
+                    "chart/compare/coin",
+                    &chart.row.title(),
+                    coin,
+                    hover,
+                    up,
+                    down,
+                    true,
+                ));
+            col()
+                .key("chart/data")
+                .w_full()
+                .gap(COMPARE_BODY_GAP)
+                .child(plot)
+                .child(date(t, chart, index, candle))
+        }
+        (ChartPhase::Failed(error), _) => failed(t, error),
+        _ => loading(t),
+    }
+}
+
+fn failed(t: &AppTheme, error: &FetchError) -> El {
+    col()
+        .key("chart/data")
+        .w_full()
+        .h(BODY_H)
+        .center()
+        .gap(10.0)
+        .child(
+            text(crate::t!("chart.failed"))
+                .font(ui::HEADING)
+                .color(t.text),
+        )
+        .child(text(error.text()).font(ui::CAPTION).color(t.muted))
+        .child(
+            ui::secondary(t, crate::t!("feed.retry"), "chart/retry", |s: &mut State, _| {
+                s.reload_chart()
+            })
+            .w(160.0),
+        )
+}
+
+fn loading(t: &AppTheme) -> El {
+    col()
+        .key("chart/data")
+        .w_full()
+        .h(BODY_H)
+        .center()
+        .child(
+            text(crate::t!("chart.loading"))
+                .font(ui::BODY)
+                .color(t.muted),
+        )
+}
+
+fn compare_panel(
+    t: &AppTheme,
+    key: &str,
+    name: &str,
+    slots: PlotSlots,
+    hover: Option<usize>,
+    up: Color,
+    down: Color,
+    measure: bool,
+) -> El {
+    let key: String = key.into();
+    col()
+        .key(key.clone())
+        .w_full()
+        .gap(COMPARE_VOL_GAP)
+        .child(
+            text(name.to_string())
+                .key(format!("{key}/name"))
+                .font(ui::CAPTION)
+                .color(t.muted)
+                .w_full()
+                .truncate(),
+        )
+        .child(candle_card(
+            t,
+            &format!("{key}/candles"),
+            slots.clone(),
+            hover,
+            up,
+            down,
+            COMPARE_CANDLE_H,
+            measure,
+        ))
+        .child(volume_card(
+            t,
+            &format!("{key}/volume"),
+            slots,
+            hover,
+            up,
+            down,
+            COMPARE_VOL_H,
+        ))
 }
 
 /// The candle the header describes and its slot: the pointed one, or the newest one when the
@@ -297,7 +477,7 @@ fn figure(t: &AppTheme, field: &str, label: &'static str, raw: &str) -> El {
         .min_w(0.0)
         .gap(4.0)
         .center_y()
-        .child(text(label).font(ui::MICRO).color(t.faint))
+        .child(text(label).font(ui::MICRO).color(t.faint).truncate())
         .child(
             text(format_volume(raw))
                 .key(format!("chart/volume/{field}"))
@@ -308,17 +488,140 @@ fn figure(t: &AppTheme, field: &str, label: &'static str, raw: &str) -> El {
 }
 
 fn plots(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
-    let candles = Rc::new(chart.candles.clone());
-    let n = candles.len();
+    let n = chart.candles.len();
     let hover = chart.hover.filter(|i| *i < n);
+    let slots = PlotSlots::Full(Rc::new(chart.candles.clone()));
+    let plot = col()
+        .key("chart/plot")
+        .role("img")
+        .label(crate::tf!(
+            "chart.candles",
+            &[("pair", &chart.row.title())]
+        ))
+        .focusable(true)
+        .w_full()
+        .gap(VOL_GAP);
+    scrub(plot, n)
+        .child(candle_card(
+            t,
+            "chart/candles",
+            slots.clone(),
+            hover,
+            up,
+            down,
+            PLOT_H,
+            true,
+        ))
+        .child(volume_card(
+            t,
+            "chart/volume",
+            slots,
+            hover,
+            up,
+            down,
+            VOL_H,
+        ))
+}
 
-    // One equal slot per candle, tinting the column being read. The cards themselves take the
-    // pointer, so these slots only paint; a slot's centre is the candle's centre.
+/// The pointer, drag and arrow-key scrubbing every plot shares: the same horizontal slot in
+/// either card selects the candle, and leaving puts the newest one back on show.
+fn scrub(plot: El, n: usize) -> El {
+    plot.on_pointer_move_local(move |s: &mut State, p, _| {
+        if let Some(at) = slot_at(p.x, p.w, n) {
+            s.hover_chart(Some(at));
+        }
+    })
+    // A finger or a held mouse drags across either card to read candle after candle; a
+    // pointer that leaves puts the newest back on show.
+    .on_drag(move |s: &mut State, d: &mut Drag, _| {
+        if let Some(at) = slot_at(d.x, d.w, n) {
+            s.hover_chart(Some(at));
+        }
+    })
+    .touch_drag_axis(true)
+    .claims_drag_axis(true)
+    .on_hover_change(|s: &mut State, inside, _| {
+        if !inside {
+            s.hover_chart(None);
+        }
+    })
+    .on_key(move |s: &mut State, ev: &KeyEvent, _| {
+        if n == 0 {
+            return false;
+        }
+        let current = s
+            .chart
+            .as_ref()
+            .and_then(|chart| chart.hover)
+            .unwrap_or(n - 1);
+        match ev.key {
+            Key::Left => {
+                s.hover_chart(Some(current.saturating_sub(1)));
+                true
+            }
+            Key::Right => {
+                s.hover_chart(Some((current + 1).min(n - 1)));
+                true
+            }
+            _ => false,
+        }
+    })
+}
+
+fn candle_card(
+    t: &AppTheme,
+    key: &str,
+    slots: PlotSlots,
+    hover: Option<usize>,
+    up: Color,
+    down: Color,
+    height: f32,
+    measure: bool,
+) -> El {
+    let key: String = key.into();
+    let n = slots.len();
+    let ink_slots = slots;
+    let mut area = el().key(format!("{key}/area")).w_full().h_full();
+    if measure {
+        // The date label centres on the pointed candle's line.
+        area = area.on_layout(|s: &mut State, [_, _, width, _]| s.measure_chart(width));
+    }
+    let area = area
+        .child(
+            canvas_with(move |size, _scale| marks(&ink_slots, size, up, down))
+                .key(format!("{key}/ink"))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .a11y_hidden()
+                .role("presentation"),
+        )
+        .child(highlight_columns(
+            t,
+            format!("{key}/columns"),
+            n,
+            hover,
+        ));
+    el()
+        .key(key)
+        .w_full()
+        .h(height)
+        .px(PLOT_PAD_X)
+        .fill(t.sunken)
+        .child(area)
+}
+
+/// One equal slot per candle, tinting the column being read. The cards themselves take the
+/// pointer, so these slots only paint; a slot's centre is the candle's centre.
+fn highlight_columns(t: &AppTheme, key: String, n: usize, hover: Option<usize>) -> El {
     let mut columns = row()
-        .key("chart/columns")
+        .key(key)
         .absolute(0.0, 0.0)
         .w_full()
         .h_full();
+    if n == 0 {
+        return columns;
+    }
     for i in 0..n {
         let mut column = el().a11y_hidden().w_frac(1.0 / n as f32).h_full().center();
         if hover == Some(i) {
@@ -328,115 +631,67 @@ fn plots(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         }
         columns = columns.child(column);
     }
+    columns
+}
 
-    let candle_card = el()
-        .key("chart/candles")
-        .w_full()
-        .h(PLOT_H)
-        .px(PLOT_PAD_X)
-        .fill(t.sunken)
-        .child(
-            el()
-                .key("chart/candles/area")
-                .w_full()
-                .h_full()
-                // The date label centres on the pointed candle's line.
-                .on_layout(|s: &mut State, [_, _, width, _]| s.measure_chart(width))
-                .child(
-                    canvas_with({
-                        let candles = candles.clone();
-                        move |size, _scale| marks(&candles, size, up, down)
-                    })
-                    .key("chart/candles/ink")
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .a11y_hidden()
-                    .role("presentation"),
-                )
-                .child(columns),
-        );
-
+fn volume_card(
+    t: &AppTheme,
+    key: &str,
+    slots: PlotSlots,
+    hover: Option<usize>,
+    up: Color,
+    down: Color,
+    height: f32,
+) -> El {
+    let key: String = key.into();
     let line = t.text.alpha(0.22);
-    let volume_card = el()
-        .key("chart/volume/plot")
+    el()
+        .key(format!("{key}/plot"))
         .w_full()
-        .h(VOL_H)
+        .h(height)
         .px(PLOT_PAD_X)
         .fill(t.sunken)
         .child(
             el()
-                .key("chart/volume/area")
+                .key(format!("{key}/area"))
                 .w_full()
                 .h_full()
                 .child(
-                    canvas_with({
-                        let candles = candles.clone();
-                        move |size, _scale| volume_marks(&candles, hover, size, up, down, line)
+                    canvas_with(move |size, _scale| {
+                        volume_marks(&slots, hover, size, up, down, line)
                     })
-                    .key("chart/volume/bars")
+                    .key(format!("{key}/bars"))
                     .absolute(0.0, 0.0)
                     .w_full()
                     .h_full()
                     .a11y_hidden()
                     .role("presentation"),
                 ),
-        );
+        )
+}
 
-    col()
-        .key("chart/plot")
-        .role("img")
-        .label(crate::tf!(
-            "chart.candles",
-            &[("pair", &chart.row.title())]
-        ))
-        .focusable(true)
-        .w_full()
-        .gap(VOL_GAP)
-        // The pointer's column picks the candle in either card.
-        .on_pointer_move_local(move |s: &mut State, p, _| {
-            if let Some(at) = slot_at(p.x, p.w, n) {
-                s.hover_chart(Some(at));
-            }
-        })
-        // A finger or a held mouse drags across either card to read candle after candle; a
-        // pointer that leaves puts the newest back on show.
-        .on_drag(move |s: &mut State, d: &mut Drag, _| {
-            if let Some(at) = slot_at(d.x, d.w, n) {
-                s.hover_chart(Some(at));
-            }
-        })
-        .touch_drag_axis(true)
-        .claims_drag_axis(true)
-        .on_hover_change(|s: &mut State, inside, _| {
-            if !inside {
-                s.hover_chart(None);
-            }
-        })
-        .on_key(|s: &mut State, ev: &KeyEvent, _| {
-            let len = s.chart.as_ref().map_or(0, |chart| chart.candles.len());
-            if len == 0 {
-                return false;
-            }
-            let current = s
-                .chart
-                .as_ref()
-                .and_then(|chart| chart.hover)
-                .unwrap_or(len - 1);
-            match ev.key {
-                Key::Left => {
-                    s.hover_chart(Some(current.saturating_sub(1)));
-                    true
-                }
-                Key::Right => {
-                    s.hover_chart(Some((current + 1).min(len - 1)));
-                    true
-                }
-                _ => false,
-            }
-        })
-        .child(candle_card)
-        .child(volume_card)
+/// One series' candles in plot slots. The single chart and the compare view's pair use the
+/// full series; the benchmark uses aligned slots with `None` where BTC has no bar.
+#[derive(Clone)]
+enum PlotSlots {
+    Full(Rc<Vec<Candle>>),
+    Sparse(Rc<Vec<Option<Candle>>>),
+}
+
+impl PlotSlots {
+    fn len(&self) -> usize {
+        match self {
+            PlotSlots::Full(candles) => candles.len(),
+            PlotSlots::Sparse(slots) => slots.len(),
+        }
+    }
+
+    fn at(&self, index: usize) -> Option<&Candle> {
+        match self {
+            PlotSlots::Full(candles) => candles.get(index),
+            PlotSlots::Sparse(slots) => slots.get(index).and_then(|slot| slot.as_ref()),
+        }
+    }
 }
 
 /// Which equal candle slot a local x falls in, once the card's horizontal padding is removed;
@@ -454,21 +709,25 @@ fn slot_at(x: f32, w: f32, n: usize) -> Option<usize> {
 
 /// One wick and one body per candle. Coordinates are points, so a wick is one point wide
 /// whatever the plot's size.
-fn marks(candles: &[Candle], size: [f32; 2], up: Color, down: Color) -> Shape {
+fn marks(slots: &PlotSlots, size: [f32; 2], up: Color, down: Color) -> Shape {
     let [w, h] = size;
     let mut shape = Shape::new();
-    if !(w > 0.0 && h > 0.0) || candles.is_empty() {
+    let n = slots.len();
+    if !(w > 0.0 && h > 0.0) || n == 0 {
         return shape;
     }
-    let Some((lo, hi)) = range(candles) else {
+    let Some((lo, hi)) = range(slots) else {
         return shape;
     };
     let span = (hi - lo).max(1e-9);
-    let band = w / candles.len() as f32;
+    let band = w / n as f32;
     // A year series is short, so its slots are wide; the cap only keeps one candle sane.
     let body_w = (band * 0.62).clamp(1.5, 24.0);
     let y_of = |v: f32| h - (v - lo) / span * h;
-    for (i, candle) in candles.iter().enumerate() {
+    for i in 0..n {
+        let Some(candle) = slots.at(i) else {
+            continue;
+        };
         let (open, high, low, close) = (
             value(&candle.open),
             value(&candle.high),
@@ -503,7 +762,7 @@ fn marks(candles: &[Candle], size: [f32; 2], up: Color, down: Color) -> Shape {
 /// on the pointed candle. Bars are solid: the locator marks the pointed one, nothing masks
 /// the rest.
 fn volume_marks(
-    candles: &[Candle],
+    slots: &PlotSlots,
     hover: Option<usize>,
     size: [f32; 2],
     up: Color,
@@ -512,29 +771,38 @@ fn volume_marks(
 ) -> Shape {
     let [w, h] = size;
     let mut shape = Shape::new();
-    if !(w > 0.0 && h > 0.0) || candles.is_empty() {
+    let n = slots.len();
+    if !(w > 0.0 && h > 0.0) || n == 0 {
         return shape;
     }
-    let volumes: Vec<f32> = candles
-        .iter()
-        .map(|candle| {
-            let v = value(&candle.volume);
-            if v.is_finite() { v.max(0.0) } else { 0.0 }
+    let volumes: Vec<Option<f32>> = (0..n)
+        .map(|i| {
+            slots.at(i).map(|candle| {
+                let v = value(&candle.volume);
+                if v.is_finite() { v.max(0.0) } else { 0.0 }
+            })
         })
         .collect();
-    let max = volumes.iter().copied().fold(0.0f32, f32::max);
+    let max = volumes
+        .iter()
+        .flatten()
+        .copied()
+        .fold(0.0f32, f32::max);
     if max <= 0.0 {
         return shape;
     }
     // A few points of headroom keep the tallest bar off the card's edge.
     let top_pad = 3.0;
-    let slot = w / candles.len() as f32;
+    let slot = w / n as f32;
     let bar_w = (slot * 0.62).clamp(1.5, 24.0);
-    for (i, candle) in candles.iter().enumerate() {
+    for (i, volume) in volumes.iter().enumerate() {
+        let (Some(candle), Some(volume)) = (slots.at(i), *volume) else {
+            continue;
+        };
         let open = value(&candle.open);
         let close = value(&candle.close);
         let color = if close >= open { up } else { down };
-        let bar_h = (volumes[i] / max * (h - top_pad)).max(0.0);
+        let bar_h = (volume / max * (h - top_pad)).max(0.0);
         let centre = slot * (i as f32 + 0.5);
         shape = shape.rect(
             [centre - bar_w * 0.5, h - bar_h, bar_w, bar_h.max(1.0)],
@@ -542,7 +810,7 @@ fn volume_marks(
         );
     }
     // The same locator the candle card draws, continued through the histogram.
-    if let Some(i) = hover.filter(|i| *i < candles.len()) {
+    if let Some(i) = hover.filter(|i| *i < n) {
         let x = (slot * (i as f32 + 0.5)).floor();
         shape = shape.rect([x, 0.0, 1.0, h], line);
     }
@@ -550,10 +818,13 @@ fn volume_marks(
 }
 
 /// The plotted range with its headroom, so a wick stays off the card's edge.
-fn range(candles: &[Candle]) -> Option<(f32, f32)> {
+fn range(slots: &PlotSlots) -> Option<(f32, f32)> {
     let mut lo = f32::INFINITY;
     let mut hi = f32::NEG_INFINITY;
-    for candle in candles {
+    for i in 0..slots.len() {
+        let Some(candle) = slots.at(i) else {
+            continue;
+        };
         for raw in [&candle.high, &candle.low] {
             let v = value(raw);
             if v.is_finite() {

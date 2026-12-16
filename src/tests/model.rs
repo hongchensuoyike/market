@@ -1,7 +1,8 @@
 //! Formatting, queries, preferences and small model helpers.
 
 use crate::model::{
-    ExchangeId, FetchError, Pair, Watched, format_pct, format_price, normalize_query, rank_hit,
+    Candle, ExchangeId, FetchError, Pair, Watched, align_benchmark, format_pct, format_price,
+    normalize_query, rank_hit,
 };
 use crate::prefs::Prefs;
 
@@ -93,6 +94,61 @@ fn a_candle_date_is_its_utc_calendar_day() {
     assert_eq!(crate::model::format_date(1_700_000_000_000), "2023-11-14");
     assert_eq!(crate::model::format_date(1_767_225_600_000), "2026-01-01");
     assert_eq!(crate::model::format_date(1_735_689_599_999), "2024-12-31");
+}
+
+#[test]
+fn only_non_btc_crypto_pairs_compare_against_their_exchanges_btc() {
+    let eth = Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT");
+    assert!(eth.can_compare());
+    assert_eq!(eth.btc_benchmark().unwrap().key(), "binance/BTCUSDT");
+    assert_eq!(eth.btc_benchmark().unwrap().title(), "BTC / USDT");
+
+    let sol = Watched::new(ExchangeId::Okx, "SOL-USDT", "SOL", "USDT");
+    assert!(sol.can_compare());
+    assert_eq!(sol.btc_benchmark().unwrap().key(), "okx/BTC-USDT");
+
+    for row in [
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        Watched::new(ExchangeId::Okx, "BTC-USDC", "BTC", "USDC"),
+        Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
+        Watched::listed(ExchangeId::Index, "100.NDX", "NDX", "纳斯达克"),
+    ] {
+        assert!(!row.can_compare(), "{} has no BTC benchmark", row.key());
+        assert!(row.btc_benchmark().is_none());
+    }
+}
+
+#[test]
+fn a_benchmark_aligns_by_open_time_not_by_index() {
+    let candle = |time_ms: i64, close: &str| Candle {
+        time_ms,
+        open: "1".into(),
+        high: "2".into(),
+        low: "1".into(),
+        close: close.into(),
+        volume: "10".into(),
+        quote_volume: "10".into(),
+    };
+    let coin = vec![
+        candle(10, "1"),
+        candle(20, "1"),
+        candle(30, "1"),
+        candle(40, "1"),
+    ];
+    // The benchmark is missing the 20 bar and has one older bar before the timeline.
+    let btc = vec![
+        candle(0, "9"),
+        candle(10, "100"),
+        candle(30, "300"),
+        candle(40, "400"),
+    ];
+    let aligned = align_benchmark(&coin, &btc);
+    assert_eq!(aligned.len(), 4, "one slot per viewed candle");
+    assert_eq!(aligned[0].as_ref().unwrap().close, "100");
+    assert!(aligned[1].is_none(), "a missing BTC bar leaves a gap");
+    assert_eq!(aligned[2].as_ref().unwrap().close, "300");
+    assert_eq!(aligned[3].as_ref().unwrap().close, "400");
 }
 
 #[test]

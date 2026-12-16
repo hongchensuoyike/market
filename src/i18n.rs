@@ -36,6 +36,11 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
     ("chart.close", ["Close", "收"]),
     ("chart.volume", ["Volume", "成交量"]),
     ("chart.turnover", ["Turnover", "成交额"]),
+    ("chart.compare", ["vs BTC", "对比 BTC"]),
+    (
+        "chart.compare_candles",
+        ["BTC and {{pair}} candlesticks and volume", "BTC 与 {{pair}} K 线图与成交量"],
+    ),
     ("chart.loading", ["Loading candles", "K 线加载中"]),
     ("chart.failed", ["Candles unavailable", "K 线加载失败"]),
     ("search.title", ["Search", "搜索"]),

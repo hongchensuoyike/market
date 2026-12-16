@@ -179,6 +179,25 @@ impl Watched {
     pub fn key(&self) -> String {
         row_key(self.exchange, &self.symbol)
     }
+
+    /// Whether the K-line modal can stack this row against BTC: a crypto pair whose base
+    /// asset is not BTC itself. Shares, indices and BTC pairs have no benchmark.
+    pub fn can_compare(&self) -> bool {
+        matches!(self.exchange, ExchangeId::Binance | ExchangeId::Okx) && self.base != "BTC"
+    }
+
+    /// The BTC/USDT pair on the row's own exchange, used as the comparison benchmark so both
+    /// series share bar timestamps and session boundaries.
+    pub fn btc_benchmark(&self) -> Option<Watched> {
+        if !self.can_compare() {
+            return None;
+        }
+        Some(match self.exchange {
+            ExchangeId::Binance => Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+            ExchangeId::Okx => Watched::new(ExchangeId::Okx, "BTC-USDT", "BTC", "USDT"),
+            _ => return None,
+        })
+    }
 }
 
 /// One chart interval. The K-line modal fetches exactly one series at a time.
@@ -314,6 +333,26 @@ impl SearchHit {
 
 pub fn row_key(exchange: ExchangeId, symbol: &str) -> String {
     format!("{}/{}", exchange.id(), symbol)
+}
+
+/// Matches a benchmark series to the viewed series by K-line open time, one slot per viewed
+/// candle. A missing benchmark bar leaves an empty slot (`None`) rather than shifting the
+/// later bars, so both charts keep the same horizontal timeline. Both inputs are oldest first.
+pub fn align_benchmark(candles: &[Candle], benchmark: &[Candle]) -> Vec<Option<Candle>> {
+    let mut aligned = Vec::with_capacity(candles.len());
+    let mut next = 0usize;
+    for candle in candles {
+        while next < benchmark.len() && benchmark[next].time_ms < candle.time_ms {
+            next += 1;
+        }
+        if next < benchmark.len() && benchmark[next].time_ms == candle.time_ms {
+            aligned.push(Some(benchmark[next].clone()));
+            next += 1;
+        } else {
+            aligned.push(None);
+        }
+    }
+    aligned
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

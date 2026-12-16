@@ -154,6 +154,7 @@ assets/app-icon/ the app icon master, its PNG set and the Windows .ico
   mode puts a grip badge there, so a row says how it can be moved before it moves. An edit
   mode owns the row, so pressing it opens no modal; the mode ends when the list is emptied or
   the watchlist is left.
+- A crypto pair whose base is not BTC (Binance/OKX) also offers a `vs BTC` switch in the K-line modal header. It replaces the stats with two stacked candle-and-volume panels, BTC first and the pair second, aligned slot-for-slot by K-line open time against BTC/USDT from the same exchange. One request fetches both series; a missing BTC bar is an empty slot; pointer, drag and arrows move one shared slot and the shared date row, and no prices or figures are shown. The switch is hidden on BTC pairs, shares and indices; closing and reopening starts on the single chart.
 - Tapping a row opens the K-line modal for that row's own exchange and pair. Its header shows
   open/high/low/close and one row with turnover in the quote asset and volume in the base
   asset, each label on the same line as its figure. The body is a candle plot with one date

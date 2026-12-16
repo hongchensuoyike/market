@@ -12,8 +12,10 @@ impl State {
         self.chart = Some(ChartState {
             row,
             interval: self.prefs.chart_interval,
+            view: ChartView::Single,
             phase: ChartPhase::Loading,
             candles: Vec::new(),
+            benchmark: Vec::new(),
             hover: None,
             plot_w: 0.0,
         });
@@ -59,10 +61,32 @@ impl State {
         }
         chart.interval = interval;
         chart.candles.clear();
+        chart.benchmark.clear();
         chart.hover = None;
         chart.phase = ChartPhase::Loading;
         self.prefs.chart_interval = interval;
         self.persist();
+        self.start_chart();
+    }
+
+    /// Flip the modal between the pair alone and the stacked BTC comparison. The same button
+    /// pressed again returns to the single chart. One request fetches both series together so
+    /// a compare view never shows half a new interval.
+    pub fn toggle_chart_compare(&mut self) {
+        let Some(chart) = &mut self.chart else {
+            return;
+        };
+        if !chart.row.can_compare() {
+            return;
+        }
+        chart.view = match chart.view {
+            ChartView::Single => ChartView::Compare,
+            ChartView::Compare => ChartView::Single,
+        };
+        chart.candles.clear();
+        chart.benchmark.clear();
+        chart.hover = None;
+        chart.phase = ChartPhase::Loading;
         self.start_chart();
     }
 
@@ -84,27 +108,44 @@ impl State {
         }
         let key = chart.row.key();
         let interval = chart.interval;
+        let view = chart.view;
         let row = chart.row.clone();
         let registry = self.registry.clone();
         self.chart_job.request((), move |_| ChartOutcome {
             key,
             interval,
-            result: registry.candles(row.exchange, &row.symbol, interval, CHART_BARS),
+            view,
+            result: fetch_chart(&registry, &row, interval, view),
         });
     }
 
-    /// Land a candle request, but only when the modal is still on the pair and interval that
-    /// asked for it. Returns whether anything visible changed.
+    /// Land a candle request, but only when the modal is still on the pair, interval and view
+    /// that asked for it. Returns whether anything visible changed.
     pub(super) fn apply_chart(&mut self, outcome: ChartOutcome) -> bool {
         let Some(chart) = &mut self.chart else {
             return false;
         };
-        if chart.row.key() != outcome.key || chart.interval != outcome.interval {
+        if chart.row.key() != outcome.key
+            || chart.interval != outcome.interval
+            || chart.view != outcome.view
+        {
             return false;
         }
         match outcome.result {
-            Ok(candles) if !candles.is_empty() => {
-                chart.candles = candles;
+            Ok(data) if !data.candles.is_empty() => {
+                let benchmark = match chart.view {
+                    ChartView::Single => Vec::new(),
+                    ChartView::Compare => match data.benchmark {
+                        Some(btc) if !btc.is_empty() => align_benchmark(&data.candles, &btc),
+                        _ => {
+                            chart.benchmark.clear();
+                            chart.phase = ChartPhase::Failed(FetchError::Parse);
+                            return true;
+                        }
+                    },
+                };
+                chart.candles = data.candles;
+                chart.benchmark = benchmark;
                 chart.hover = None;
                 chart.phase = ChartPhase::Ready;
             }
@@ -113,4 +154,29 @@ impl State {
         }
         true
     }
+}
+
+/// One chart request on a worker: the pair's candles, plus BTC/USDT from the same exchange
+/// when the compare view asked for both.
+fn fetch_chart(
+    registry: &Registry,
+    row: &Watched,
+    interval: Interval,
+    view: ChartView,
+) -> Result<ChartData, FetchError> {
+    let candles = registry.candles(row.exchange, &row.symbol, interval, CHART_BARS)?;
+    let benchmark = match (view, row.btc_benchmark()) {
+        (ChartView::Compare, Some(btc)) => Some(registry.candles(
+            btc.exchange,
+            &btc.symbol,
+            interval,
+            CHART_BARS,
+        )?),
+        (ChartView::Compare, None) => return Err(FetchError::Parse),
+        (ChartView::Single, _) => None,
+    };
+    Ok(ChartData {
+        candles,
+        benchmark,
+    })
 }

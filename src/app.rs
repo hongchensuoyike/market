@@ -21,7 +21,9 @@ use rune_kit::sortable::SortableState;
 use crate::coins::CoinIcons;
 use crate::exchanges::{self, FeedOutcome, Registry, SearchOutcome};
 use crate::i18n;
-use crate::model::{Candle, ExchangeId, FetchError, Interval, Quote, SearchHit, Watched};
+use crate::model::{
+    Candle, ExchangeId, FetchError, Interval, Quote, SearchHit, Watched, align_benchmark,
+};
 use crate::prefs::{self, Appearance, Prefs, UpDown, REFRESH_CHOICES};
 use crate::sync::{self, R2Config, R2Error, SyncOp, SyncOutcome};
 
@@ -37,14 +39,28 @@ pub enum Screen {
 /// yearly series asks the registry for months instead and folds them in `year_candles`.
 pub const CHART_BARS: usize = 60;
 
-/// The K-line modal: one pair at one interval, showing the candle's fields and two volumes.
+/// Which chart the K-line modal shows: the pair alone, or its candles stacked against
+/// BTC/USDT from the same exchange.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChartView {
+    #[default]
+    Single,
+    Compare,
+}
+
+/// The K-line modal: one pair at one interval, showing the candle's fields and two volumes,
+/// or in Compare only the pair and BTC as two aligned candle-and-volume panels.
 #[derive(Clone, Debug)]
 pub struct ChartState {
     pub row: Watched,
     pub interval: Interval,
+    pub view: ChartView,
     pub phase: ChartPhase,
     /// Oldest first, as the chart draws them.
     pub candles: Vec<Candle>,
+    /// The BTC benchmark in Compare, aligned one slot per candle by open time (empty in
+    /// Single). A missing BTC bar is `None`.
+    pub benchmark: Vec<Option<Candle>>,
     /// The candle the pointer is reading, if any; the newest when `None`.
     pub hover: Option<usize>,
     /// The plot's laid-out width in points, reported after layout. The date label uses it to
@@ -61,13 +77,21 @@ pub enum ChartPhase {
     Failed(FetchError),
 }
 
+/// The series a ready chart draws: the pair's candles and, in Compare, BTC's raw series.
+#[derive(Clone, Debug)]
+pub struct ChartData {
+    pub candles: Vec<Candle>,
+    pub benchmark: Option<Vec<Candle>>,
+}
+
 /// A finished candle request, tagged with what asked for it so a late answer for an older
-/// pair or interval is dropped instead of shown.
+/// pair, interval or view is dropped instead of shown.
 #[derive(Clone, Debug)]
 pub struct ChartOutcome {
     pub key: String,
     pub interval: Interval,
-    pub result: Result<Vec<Candle>, FetchError>,
+    pub view: ChartView,
+    pub result: Result<ChartData, FetchError>,
 }
 
 /// The watchlist's top-bar edit mode. At most one at a time; `None` is the plain list.
@@ -448,8 +472,32 @@ impl State {
         self.chart = Some(ChartState {
             row,
             interval,
+            view: ChartView::Single,
             phase: ChartPhase::Ready,
             candles,
+            benchmark: Vec::new(),
+            hover: None,
+            plot_w: 0.0,
+        });
+    }
+
+    /// A scene's compare chart, already loaded: the pair's candles plus BTC's raw series,
+    /// aligned by open time exactly as a landed compare request is.
+    pub fn seed_compare_chart(
+        &mut self,
+        row: Watched,
+        interval: Interval,
+        candles: Vec<Candle>,
+        benchmark: Vec<Candle>,
+    ) {
+        let aligned = align_benchmark(&candles, &benchmark);
+        self.chart = Some(ChartState {
+            row,
+            interval,
+            view: ChartView::Compare,
+            phase: ChartPhase::Ready,
+            candles,
+            benchmark: aligned,
             hover: None,
             plot_w: 0.0,
         });
