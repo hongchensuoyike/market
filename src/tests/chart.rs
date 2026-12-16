@@ -147,6 +147,72 @@ fn picking_an_interval_switches_the_series() {
     assert_eq!(chart.phase, crate::app::ChartPhase::Loading);
     assert!(chart.candles.is_empty(), "the old series is not shown under the new tab");
     assert!(rt.presented("chart/data").is_some());
+    assert_eq!(
+        rt.state.prefs.chart_interval,
+        crate::model::Interval::Week,
+        "the choice is recorded in preferences"
+    );
+}
+
+#[test]
+fn a_chosen_interval_is_kept_for_the_next_chart() {
+    crate::i18n::set_locale(0);
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        "49856.41000000",
+        4.44,
+        1_800_000_000_000,
+    );
+    state.seed_quote(
+        Watched::new(ExchangeId::Binance, "ETHUSDT", "ETH", "USDT"),
+        "1490.86000000",
+        3.59,
+        1_800_000_000_000,
+    );
+    // Start from the saved interval: the fixture seeds a chart only to open it.
+    state.seed_chart(
+        Watched::new(ExchangeId::Binance, "BTCUSDT", "BTC", "USDT"),
+        crate::model::Interval::Day,
+        chart_fixture(24),
+    );
+    let mut rt = rune::Runtime::new(
+        state,
+        crate::view::view,
+        (390.0, 876.0),
+        rune::Env { system_dark: true, scale: 2.0 },
+    );
+    rt.frame(0.0);
+    rt.settle_all();
+
+    let (x, y) = rt.find("chart/interval/month").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert_eq!(
+        rt.state.chart.as_ref().unwrap().interval,
+        crate::model::Interval::Month
+    );
+
+    rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    assert!(rt.state.chart.is_none());
+
+    let (x, y) = rt.find("row/binance/ETHUSDT").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    let chart = rt.state.chart.as_ref().expect("the other row opens the chart");
+    assert_eq!(chart.row.key(), "binance/ETHUSDT");
+    assert_eq!(
+        chart.interval,
+        crate::model::Interval::Month,
+        "the next chart opens on the last chosen interval"
+    );
 }
 
 #[test]

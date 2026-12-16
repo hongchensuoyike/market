@@ -3,7 +3,7 @@
 use super::*;
 
 impl State {
-    /// Open the K-line modal on a row and ask for the daily series.
+    /// Open the K-line modal on a row with the last chosen interval.
     pub fn open_chart(&mut self, row: Watched) {
         // An edit mode owns the row: a press is a drag or a delete, never the K-line modal.
         if self.mode != ListMode::None {
@@ -11,7 +11,7 @@ impl State {
         }
         self.chart = Some(ChartState {
             row,
-            interval: Interval::Day,
+            interval: self.prefs.chart_interval,
             phase: ChartPhase::Loading,
             candles: Vec::new(),
             hover: None,
@@ -61,6 +61,8 @@ impl State {
         chart.candles.clear();
         chart.hover = None;
         chart.phase = ChartPhase::Loading;
+        self.prefs.chart_interval = interval;
+        self.persist();
         self.start_chart();
     }
 

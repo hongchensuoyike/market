@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Quote, Watched};
+use crate::model::{Interval, Quote, Watched};
 use crate::store;
 
 /// The appearance choice. Serialized as `"system"` / `"light"` / `"dark"`: the Android
@@ -120,6 +120,8 @@ pub struct Prefs {
     /// Extra gap between the phone's safe area and the page content.
     #[serde(default)]
     pub phone_top_pad: i32,
+    /// The K-line modal's last chosen interval; every new chart opens on it.
+    pub chart_interval: Interval,
 }
 
 fn default_row_h() -> i32 {
@@ -142,6 +144,7 @@ impl Default for Prefs {
             bottom_bar_h: DEFAULT_BOTTOM_BAR_H,
             bottom_content_y: 0,
             phone_top_pad: DEFAULT_PHONE_TOP_PAD,
+            chart_interval: Interval::Day,
         }
     }
 }

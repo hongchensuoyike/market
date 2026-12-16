@@ -182,7 +182,8 @@ impl Watched {
 }
 
 /// One chart interval. The K-line modal fetches exactly one series at a time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Interval {
     Day,
     Week,
