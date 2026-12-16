@@ -40,20 +40,29 @@ pub struct Registry {
     eastmoney: Eastmoney,
 }
 
+/// The portal's quote hosts drop a connection whose User-Agent is not browser-like, so the
+/// listed-share adapter presents a normal desktop browser string while the crypto adapters
+/// keep the app's own. No cookies or credentials are sent.
+const EASTMONEY_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+fn agent_with(user_agent: &str) -> Agent {
+    let mut builder = Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(10)))
+        .user_agent(user_agent);
+    // Respect the usual outbound proxy variables; no in-app proxy settings page.
+    if let Some(proxy) = proxy_from_env() {
+        builder = builder.proxy(Some(proxy));
+    }
+    builder.build().new_agent()
+}
+
 impl Registry {
     pub fn new() -> Self {
-        let mut builder = Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(10)))
-            .user_agent("market/0.1 (personal)");
-        // Respect the usual outbound proxy variables; no in-app proxy settings page.
-        if let Some(proxy) = proxy_from_env() {
-            builder = builder.proxy(Some(proxy));
-        }
-        let agent = builder.build().new_agent();
+        let agent = agent_with("market/0.1 (personal)");
         Self {
             binance: Binance::new(agent.clone()),
-            okx: Okx::new(agent.clone()),
-            eastmoney: Eastmoney::new(agent),
+            okx: Okx::new(agent),
+            eastmoney: Eastmoney::new(agent_with(EASTMONEY_UA)),
         }
     }
 
@@ -118,7 +127,7 @@ impl Registry {
 
     pub fn feed(&self, rows: &[Watched]) -> FeedOutcome {
         let mut out = FeedOutcome::default();
-        for exchange in ExchangeId::ALL {
+        for exchange in [ExchangeId::Binance, ExchangeId::Okx] {
             let rows: Vec<Watched> = rows.iter().filter(|row| row.exchange == exchange).cloned().collect();
             if rows.is_empty() {
                 continue;
@@ -126,13 +135,30 @@ impl Registry {
             let result = match exchange {
                 ExchangeId::Binance => self.binance.quotes(&rows),
                 ExchangeId::Okx => self.okx.quotes(&rows),
-                ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index => {
-                    self.eastmoney.quotes(&rows)
-                }
+                _ => unreachable!(),
             };
             match result {
                 Ok(quotes) => out.quotes.extend(quotes),
                 Err(error) => out.errors.push((exchange, error)),
+            }
+        }
+        // All listed instruments share one portal request, whatever their class: one
+        // request per refresh instead of one concurrent request per row.
+        let listed: Vec<Watched> = rows
+            .iter()
+            .filter(|row| matches!(row.exchange, ExchangeId::UsStock | ExchangeId::CnStock | ExchangeId::Index))
+            .cloned()
+            .collect();
+        if !listed.is_empty() {
+            match self.eastmoney.quotes(&listed) {
+                Ok(quotes) => out.quotes.extend(quotes),
+                Err(error) => {
+                    for exchange in [ExchangeId::UsStock, ExchangeId::CnStock, ExchangeId::Index] {
+                        if listed.iter().any(|row| row.exchange == exchange) {
+                            out.errors.push((exchange, error));
+                        }
+                    }
+                }
             }
         }
         out

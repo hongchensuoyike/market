@@ -86,24 +86,40 @@ fn a_share_row_reads_its_code_above_its_name() {
 }
 
 #[test]
-fn eastmoney_quote_scales_its_integer_and_reads_the_change() {
-    let json = r#"{"rc":0,"data":{"f43":352270,"f44":353850,"f45":348140,"f58":"苹果",
-        "f59":3,"f60":354050,"f86":1796850000,"f170":-50}}"#;
-    let quote = crate::exchanges::eastmoney::parse_quote(json).expect("quote");
-    assert_eq!(quote.last, "352.270");
+fn eastmoney_quotes_parse_the_batch_and_keep_exact_decimals() {
+    let rows = vec![
+        Watched::listed(ExchangeId::UsStock, "105.AAPL", "AAPL", "苹果"),
+        Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行"),
+    ];
+    let json = r#"{"rc":0,"data":{"total":3,"diff":[
+        {"f2":352.270,"f3":0.84,"f12":"AAPL","f13":105,"f15":353.850,"f16":348.140,"f18":349.240,"f124":1796850000},
+        {"f2":10.27,"f3":-0.48,"f12":"600000","f13":1,"f15":10.35,"f16":10.19,"f18":10.32,"f124":1796850012},
+        {"f2":1.0,"f3":0.0,"f12":"OTHER","f13":1,"f124":1796850012}
+    ]}}"#;
+    let quotes = crate::exchanges::eastmoney::parse_quotes(json, &rows);
+    assert_eq!(quotes.len(), 2, "an unrequested row is ignored");
+    let (key, quote) = &quotes[0];
+    assert_eq!(key, "us_stock/105.AAPL");
+    assert_eq!(quote.last, "352.270", "the JSON decimal is the exact text");
     assert_eq!(quote.high.as_deref(), Some("353.850"));
     assert_eq!(quote.low.as_deref(), Some("348.140"));
-    assert_eq!(quote.change_pct, Some(-0.5));
+    assert!((quote.change_pct.unwrap() - 0.0084).abs() < 1e-9);
     assert_eq!(quote.at_ms, 1_796_850_000_000);
+    let (key, quote) = &quotes[1];
+    assert_eq!(key, "cn_stock/1.600000");
+    assert_eq!(quote.last, "10.27");
+    assert_eq!(quote.change_pct, Some(-0.0048));
 }
 
 #[test]
 fn eastmoney_quote_skips_an_instrument_it_does_not_price() {
-    let suspended =
-        r#"{"rc":0,"data":{"f43":"-","f44":"-","f45":"-","f59":2,"f60":"-","f86":0,"f170":"-"}}"#;
-    assert!(crate::exchanges::eastmoney::parse_quote(suspended).is_none());
+    let rows = vec![Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行")];
+    let suspended = r#"{"rc":0,"data":{"diff":[
+        {"f2":"-","f3":"-","f12":"600000","f13":1,"f15":"-","f16":"-","f18":"-","f124":0}
+    ]}}"#;
+    assert!(crate::exchanges::eastmoney::parse_quotes(suspended, &rows).is_empty());
     let unknown = r#"{"rc":0,"data":null}"#;
-    assert!(crate::exchanges::eastmoney::parse_quote(unknown).is_none());
+    assert!(crate::exchanges::eastmoney::parse_quotes(unknown, &rows).is_empty());
 }
 
 #[test]

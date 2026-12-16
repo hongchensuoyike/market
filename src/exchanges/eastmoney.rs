@@ -1,7 +1,8 @@
 //! Eastmoney's public quote endpoints: US-listed shares and Chinese A-shares.
 //!
-//! No key, no account, no signature. One JSON request per instrument for its quote, one for a
-//! K-line series, one for a search. Eastmoney is a quotation portal, not an exchange, so every
+//! No key, no account, no signature. One bulk JSON request for every quote in the list, one
+//! for a K-line series, one for a search. The portal throttles by IP and silently drops
+//! connections after a burst, so quote fetches are batched and never sent per instrument. Eastmoney is a quotation portal, not an exchange, so every
 //! figure is the venue's own last print passed through unchanged; the symbol this adapter
 //! stores is Eastmoney's own instrument id (`105.AAPL`, `1.600000`), because that is what each
 //! request is built from and a share has no exchange-native pair name to rebuild it from.
@@ -15,6 +16,11 @@
 //! (手, 100 shares) and a US listing in shares, so the A-share series is shifted to shares
 //! here and `Candle::volume` means shares on both.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
 use serde::Deserialize;
 use serde_json::Value;
 use ureq::Agent;
@@ -24,17 +30,32 @@ use crate::model::{
     Candle, ExchangeId, Interval, Quote, SearchHit, Watched, parse_date_ms, shift_decimal,
 };
 
-const QUOTE: &str = "https://push2.eastmoney.com/api/qt/stock/get";
+/// The bulk quote endpoint, plus its independent delay cluster as a fallback: `push2`'s
+/// servers cut off every request from an IP that polls too hard, while `push2delay` keeps
+/// answering from its own hosts. One request carries every listed row instead of one
+/// concurrent request per row.
+const QUOTE: &str = "https://push2.eastmoney.com/api/qt/ulist.np/get";
+const QUOTE_DELAY: &str = "https://push2delay.eastmoney.com/api/qt/ulist.np/get";
+const QUOTE_HOSTS: [&str; 2] = [QUOTE, QUOTE_DELAY];
 const KLINE: &str = "https://push2his.eastmoney.com/api/qt/stock/kline/get";
 const SUGGEST: &str = "https://searchapi.eastmoney.com/api/suggest/get";
 
 /// The public token the suggest endpoint asks for. It is a constant its own web page sends,
 /// not a user credential.
 const SUGGEST_TOKEN: &str = "D43BF722C8E33BDC906FB84D85E326E8";
+/// The portal's own web quote token, also a public constant rather than an account key.
+const QUOTE_TOKEN: &str = "bd1d9ddb04089700cf9c27f6f7426281";
 
-/// Last, high, low, open, volume, turnover, code, name, decimal places, previous close, quote
-/// time and change percent.
-const QUOTE_FIELDS: &str = "f43,f44,f45,f46,f47,f48,f57,f58,f59,f60,f86,f170";
+/// The batch quote fields: last, change percent, code, market, high, low, previous close and
+/// the quote's own Unix time. `fltt=2` gives their decimal values directly.
+const QUOTE_FIELDS: &str = "f2,f3,f12,f13,f15,f16,f18,f124";
+/// Eastmoney rejects a long `secids` query, so very large lists are split into requests of
+/// this many symbols each (the portal's own client uses the same ceiling).
+const QUOTE_BATCH: usize = 80;
+/// The shortest gap between two portal quote refreshes, however often the feed runs. The
+/// portal throttles by IP with silent connection drops, so listed rows refresh at most every
+/// 15 seconds while the crypto feeds keep the user's own refresh interval.
+const QUOTE_MIN_INTERVAL: Duration = Duration::from_secs(15);
 /// Date, open, close, high, low, volume, turnover. Eastmoney orders open, close, high, low.
 const KLINE_FIELDS: &str = "f51,f52,f53,f54,f55,f56,f57";
 /// `end` far in the future plus `lmt` is the only pair that returns the last *n* bars: with
@@ -43,39 +64,128 @@ const KLINE_END: &str = "20500101";
 
 pub struct Eastmoney {
     agent: Agent,
+    /// Which quote host worked last. A banned primary host is skipped on later refreshes so
+    /// the app stops hitting the cluster that closed the connection.
+    quote_host: AtomicUsize,
+    /// The last quote refresh's instant and answers, so bursts of feed ticks inside
+    /// `QUOTE_MIN_INTERVAL` reuse them instead of asking the portal again.
+    quote_pacing: Mutex<QuotePacing>,
+}
+
+#[derive(Default)]
+struct QuotePacing {
+    last_attempt: Option<Instant>,
+    last_error: Option<FetchError>,
+    quotes: HashMap<String, Quote>,
 }
 
 impl Eastmoney {
     pub fn new(agent: Agent) -> Self {
-        Self { agent }
+        Self {
+            agent,
+            quote_host: AtomicUsize::new(0),
+            quote_pacing: Mutex::new(QuotePacing::default()),
+        }
     }
 
-    /// One request per instrument, all in flight together, exactly like OKX: a share the
-    /// portal has no row for is skipped instead of failing the whole refresh.
+    /// One bulk request for every listed row (chunked only for a very long list). A share the
+    /// portal has no row for, or a suspended one, is skipped instead of failing the refresh.
+    /// Requests are spaced by `QUOTE_MIN_INTERVAL`; inside that window the last answers are
+    /// returned instead of touching the portal again.
     pub fn quotes(&self, rows: &[Watched]) -> Result<Vec<(String, Quote)>, FetchError> {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
-        let mut out = Vec::with_capacity(rows.len());
-        let mut failure = None;
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = rows
-                .iter()
-                .map(|row| scope.spawn(|| fetch_quote(&self.agent, row)))
-                .collect();
-            for (row, handle) in rows.iter().zip(handles) {
-                match handle.join() {
-                    Ok(Ok(Some(quote))) => out.push((row.key(), quote)),
-                    Ok(Ok(None)) => {}
-                    Ok(Err(error)) => failure = Some(error),
-                    Err(_) => failure = Some(FetchError::Network),
+        {
+            let pacing = self
+                .quote_pacing
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(last) = pacing.last_attempt {
+                if last.elapsed() < QUOTE_MIN_INTERVAL {
+                    if let Some(error) = pacing.last_error {
+                        return Err(error);
+                    }
+                    return Ok(rows
+                        .iter()
+                        .filter_map(|row| {
+                            let key = row.key();
+                            pacing.quotes.get(&key).map(|quote| (key, quote.clone()))
+                        })
+                        .collect());
                 }
             }
-        });
-        if let Some(error) = failure {
-            return Err(error);
+        }
+        let result = self.fetch_all(rows);
+        let mut pacing = self
+            .quote_pacing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        pacing.last_attempt = Some(Instant::now());
+        match &result {
+            Ok(quotes) => {
+                pacing.last_error = None;
+                for (key, quote) in quotes {
+                    pacing.quotes.insert(key.clone(), quote.clone());
+                }
+            }
+            Err(error) => pacing.last_error = Some(*error),
+        }
+        result
+    }
+
+    fn fetch_all(&self, rows: &[Watched]) -> Result<Vec<(String, Quote)>, FetchError> {
+        let mut out = Vec::with_capacity(rows.len());
+        for chunk in rows.chunks(QUOTE_BATCH) {
+            let secids = chunk
+                .iter()
+                .map(|row| row.symbol.as_str())
+                .collect::<Vec<_>>()
+                .join(",");
+            let envelope = self.fetch_quotes(&secids)?;
+            let Some(data) = envelope.data else {
+                continue;
+            };
+            for item in data.diff.unwrap_or_default() {
+                let Some(symbol) = item.symbol() else {
+                    continue;
+                };
+                let Some(row) = chunk.iter().find(|row| row.symbol == symbol) else {
+                    continue;
+                };
+                if let Some(quote) = quote_from(item) {
+                    out.push((row.key(), quote));
+                }
+            }
         }
         Ok(out)
+    }
+
+    /// Ask the current host, falling back to the other cluster on a network error.
+    fn fetch_quotes(&self, secids: &str) -> Result<QuoteEnvelope, FetchError> {
+        let start = self.quote_host.load(Ordering::Relaxed) % QUOTE_HOSTS.len();
+        let mut last_error = FetchError::Network;
+        for step in 0..QUOTE_HOSTS.len() {
+            let host = (start + step) % QUOTE_HOSTS.len();
+            match get_json::<QuoteEnvelope>(
+                &self.agent,
+                QUOTE_HOSTS[host],
+                &[
+                    ("secids", secids),
+                    ("fields", QUOTE_FIELDS),
+                    ("fltt", "2"),
+                    ("invt", "2"),
+                    ("ut", QUOTE_TOKEN),
+                ],
+            ) {
+                Ok(envelope) => {
+                    self.quote_host.store(host, Ordering::Relaxed);
+                    return Ok(envelope);
+                }
+                Err(error) => last_error = error,
+            }
+        }
+        Err(last_error)
     }
 
     /// One K-line series, oldest candle first. A year is folded from monthly bars by the
@@ -163,27 +273,26 @@ fn classified(exchange: ExchangeId, classify: &str) -> bool {
     }
 }
 
-fn fetch_quote(agent: &Agent, row: &Watched) -> Result<Option<Quote>, FetchError> {
-    let envelope: Envelope<StockQuote> = get_json(
-        agent,
-        QUOTE,
-        &[("secid", row.symbol.as_str()), ("fields", QUOTE_FIELDS)],
-    )?;
-    let Some(data) = envelope.data else {
-        return Ok(None);
-    };
-    Ok(quote_from(data))
+/// A batch quote's symbol rebuilt from its market and code (`105.AAPL`, `1.600000`).
+impl BatchQuote {
+    fn symbol(&self) -> Option<String> {
+        let code = raw_text(self.code.as_ref()?)?;
+        let market = raw_text(self.market.as_ref()?)?;
+        Some(format!("{market}.{code}"))
+    }
 }
 
-/// A quote, or `None` for a row the portal lists but does not price (a suspended share
-/// answers `"-"` where the price would be).
-fn quote_from(data: StockQuote) -> Option<Quote> {
-    let decimals = data.decimals.unwrap_or(2.0).clamp(0.0, 6.0) as i32;
-    let last = scaled(&data.last, decimals)?;
-    let previous_close = scaled(&data.previous_close, decimals);
-    let change = data
+/// A batch quote, or `None` for a row the portal lists but does not price (a suspended share
+/// answers `"-"` where the price would be). Prices stay the exact decimal text of the JSON
+/// number; only the change may be an `f64`.
+fn quote_from(item: BatchQuote) -> Option<Quote> {
+    let last = raw_text(item.last.as_ref()?)?;
+    let previous_close = item.previous_close.as_ref().and_then(raw_text);
+    let change = item
         .change_pct
-        .and_then(|value| value.as_f64())
+        .as_ref()
+        .and_then(raw_text)
+        .and_then(|value| value.parse::<f64>().ok())
         .map(|pct| pct / 100.0)
         .or_else(|| {
             let previous: f64 = previous_close.as_deref()?.parse().ok()?;
@@ -193,28 +302,28 @@ fn quote_from(data: StockQuote) -> Option<Quote> {
     Some(Quote {
         last,
         change_pct: change,
-        high: scaled(&data.high, decimals),
-        low: scaled(&data.low, decimals),
-        at_ms: data
+        high: item.high.as_ref().and_then(raw_text),
+        low: item.low.as_ref().and_then(raw_text),
+        at_ms: item
             .at
+            .as_ref()
+            .and_then(raw_text)
+            .and_then(|text| text.parse::<i64>().ok())
             .filter(|seconds| *seconds > 0)
             .map_or_else(crate::model::now_ms, |seconds| seconds * 1000),
     })
 }
 
-/// A field the portal scales to an integer, as the decimal string every price is. `None` when
-/// the field is missing or is the `"-"` a suspended instrument answers.
-fn scaled(value: &Option<Value>, decimals: i32) -> Option<String> {
-    let value = value.as_ref()?;
-    let raw = match value {
-        Value::Number(number) => number
-            .as_i64()
-            .or_else(|| number.as_f64().map(|float| float.round() as i64))?
-            .to_string(),
-        Value::String(text) => text.trim().parse::<i64>().ok()?.to_string(),
-        _ => return None,
-    };
-    Some(shift_decimal(&raw, -decimals))
+/// A JSON number or text value as its decimal string, with `"-"` meaning no value.
+fn raw_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Number(number) => Some(number.to_string()),
+        Value::String(text) => {
+            let text = text.trim();
+            (!text.is_empty() && text != "-").then(|| text.to_string())
+        }
+        _ => None,
+    }
 }
 
 fn candles_from(symbol: &str, rows: Vec<String>) -> Result<Vec<Candle>, FetchError> {
@@ -277,9 +386,26 @@ fn code_fits(exchange: ExchangeId, code: &str) -> bool {
 }
 
 #[cfg(test)]
-pub(crate) fn parse_quote(text: &str) -> Option<Quote> {
-    let envelope: Envelope<StockQuote> = serde_json::from_str(text).ok()?;
-    quote_from(envelope.data?)
+pub(crate) fn parse_quotes(text: &str, rows: &[Watched]) -> Vec<(String, Quote)> {
+    let Ok(envelope) = serde_json::from_str::<QuoteEnvelope>(text) else {
+        return Vec::new();
+    };
+    let Some(data) = envelope.data else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in data.diff.unwrap_or_default() {
+        let Some(symbol) = item.symbol() else {
+            continue;
+        };
+        let Some(row) = rows.iter().find(|row| row.symbol == symbol) else {
+            continue;
+        };
+        if let Some(quote) = quote_from(item) {
+            out.push((row.key(), quote));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -305,21 +431,33 @@ struct Envelope<T> {
 }
 
 #[derive(Deserialize)]
-struct StockQuote {
-    #[serde(rename = "f43")]
+struct QuoteEnvelope {
+    data: Option<QuoteData>,
+}
+
+#[derive(Deserialize)]
+struct QuoteData {
+    diff: Option<Vec<BatchQuote>>,
+}
+
+#[derive(Deserialize)]
+struct BatchQuote {
+    #[serde(rename = "f2")]
     last: Option<Value>,
-    #[serde(rename = "f44")]
-    high: Option<Value>,
-    #[serde(rename = "f45")]
-    low: Option<Value>,
-    #[serde(rename = "f59")]
-    decimals: Option<f64>,
-    #[serde(rename = "f60")]
-    previous_close: Option<Value>,
-    #[serde(rename = "f86")]
-    at: Option<i64>,
-    #[serde(rename = "f170")]
+    #[serde(rename = "f3")]
     change_pct: Option<Value>,
+    #[serde(rename = "f12")]
+    code: Option<Value>,
+    #[serde(rename = "f13")]
+    market: Option<Value>,
+    #[serde(rename = "f15")]
+    high: Option<Value>,
+    #[serde(rename = "f16")]
+    low: Option<Value>,
+    #[serde(rename = "f18")]
+    previous_close: Option<Value>,
+    #[serde(rename = "f124")]
+    at: Option<Value>,
 }
 
 #[derive(Deserialize)]

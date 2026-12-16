@@ -333,7 +333,9 @@ impl State {
             self.feed = FeedState::Ready;
             self.next_refresh = clock + interval;
         } else {
-            self.next_refresh = clock + (interval * 2.0).min(60.0);
+            // A failing source may be throttling us: back off at least 30 seconds so the
+            // retry loop does not keep the door shut. The footer's Retry still acts at once.
+            self.next_refresh = clock + (interval * 2.0).clamp(30.0, 60.0);
             self.feed = FeedState::Partial(outcome.errors);
         }
         tx.wake_at(self.next_refresh);
