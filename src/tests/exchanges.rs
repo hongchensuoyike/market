@@ -66,6 +66,29 @@ fn okx_candles_are_reordered_oldest_first() {
 }
 
 #[test]
+fn okx_bulk_tickers_are_filtered_to_the_watched_rows() {
+    let json = r#"{"code":"0","data":[
+      {"instId":"BTC-USDT","last":"43443.2","open24h":"45437.3","high24h":"45790.1","low24h":"42511.6","ts":"1797447863363"},
+      {"instId":"ETH-USDT","last":"1321.96","open24h":"1405.0","high24h":"1420.0","low24h":"1300.0","ts":"1797447862000"},
+      {"instId":"OTHER-USDT","last":"1.0","open24h":"1.0","high24h":"1.1","low24h":"0.9","ts":"1797447862000"}
+    ]}"#;
+    let rows = vec![
+        Watched::new(ExchangeId::Okx, "BTC-USDT", "BTC", "USDT"),
+        Watched::new(ExchangeId::Okx, "ETH-USDT", "ETH", "USDT"),
+    ];
+    let quotes = crate::exchanges::okx::parse_tickers(json, &rows, 0);
+    assert_eq!(quotes.len(), 2, "only watched symbols are returned");
+    let (key, quote) = &quotes[0];
+    assert_eq!(key, "okx/BTC-USDT");
+    assert_eq!(quote.last, "43443.2");
+    assert_eq!(quote.high.as_deref(), Some("45790.1"));
+    assert_eq!(quote.low.as_deref(), Some("42511.6"));
+    assert!((quote.change_pct.unwrap() - ((43443.2 - 45437.3) / 45437.3 * 100.0)).abs() < 1e-9);
+    assert_eq!(quote.at_ms, 1_797_447_863_363);
+    assert_eq!(quotes[1].0, "okx/ETH-USDT");
+}
+
+#[test]
 fn a_share_row_reads_its_code_above_its_name() {
     crate::i18n::set_locale(0);
     let cn = Watched::listed(ExchangeId::CnStock, "1.600000", "600000", "浦发银行");

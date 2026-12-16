@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde::Deserialize;
@@ -10,6 +11,7 @@ use crate::model::{
 
 const INSTRUMENTS: &str = "https://www.okx.com/api/v5/public/instruments?instType=SPOT";
 const TICKER: &str = "https://www.okx.com/api/v5/market/ticker";
+const TICKERS: &str = "https://www.okx.com/api/v5/market/tickers";
 const CANDLES: &str = "https://www.okx.com/api/v5/market/candles";
 
 #[derive(Clone, Debug)]
@@ -84,27 +86,26 @@ impl Okx {
     }
 
     pub fn quotes(&self, rows: &[Watched]) -> Result<Vec<(String, Quote)>, FetchError> {
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
         let now = crate::model::now_ms();
-        // One request per instrument, all in flight together: a slow or blocked pair cannot
-        // hold every later row behind it. A personal watchlist is small enough for this.
+        // OKX's single-ticker endpoint takes one instId, while the spot tickers endpoint
+        // returns every live spot pair in one response (~1255 pairs, ~100 KB gzipped).
+        // A lone row keeps the tiny single request; several rows share one bulk request and
+        // are filtered locally.
+        if rows.len() == 1 {
+            return match fetch_quote(&self.agent, &rows[0].symbol, now)? {
+                Some(quote) => Ok(vec![(rows[0].key(), quote)]),
+                None => Ok(Vec::new()),
+            };
+        }
+        let all = fetch_all_tickers(&self.agent, now)?;
         let mut out = Vec::with_capacity(rows.len());
-        let mut failure = None;
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = rows
-                .iter()
-                .map(|row| scope.spawn(|| fetch_quote(&self.agent, &row.symbol, now)))
-                .collect();
-            for (row, handle) in rows.iter().zip(handles) {
-                match handle.join() {
-                    Ok(Ok(Some(quote))) => out.push((row.key(), quote)),
-                    Ok(Ok(None)) => {}
-                    Ok(Err(error)) => failure = Some(error),
-                    Err(_) => failure = Some(FetchError::Network),
-                }
+        for row in rows {
+            if let Some(quote) = all.get(&row.symbol) {
+                out.push((row.key(), quote.clone()));
             }
-        });
-        if let Some(error) = failure {
-            return Err(error);
         }
         Ok(out)
     }
@@ -158,20 +159,34 @@ fn fetch_quote(agent: &Agent, symbol: &str, now: i64) -> Result<Option<Quote>, F
     if envelope.code != "0" {
         return Err(FetchError::Parse);
     }
-    let Some(ticker) = envelope.data.into_iter().next() else {
-        return Ok(None);
-    };
+    Ok(envelope.data.into_iter().next().map(|ticker| quote_from(ticker, now)))
+}
+
+fn fetch_all_tickers(agent: &Agent, now: i64) -> Result<HashMap<String, Quote>, FetchError> {
+    let envelope: Envelope<TickerRow> = get_json(agent, TICKERS, &[("instType", "SPOT")])?;
+    if envelope.code != "0" {
+        return Err(FetchError::Parse);
+    }
+    let mut out = HashMap::with_capacity(envelope.data.len());
+    for ticker in envelope.data {
+        let symbol = ticker.inst_id.clone();
+        out.insert(symbol, quote_from(ticker, now));
+    }
+    Ok(out)
+}
+
+fn quote_from(ticker: TickerRow, now: i64) -> Quote {
     let last: f64 = ticker.last.parse().unwrap_or(0.0);
     let open: f64 = ticker.open_24h.parse().unwrap_or(0.0);
     let change = (open > 0.0).then(|| (last - open) / open * 100.0);
     let at_ms = ticker.ts.parse::<i64>().unwrap_or(now);
-    Ok(Some(Quote {
+    Quote {
         last: ticker.last,
         change_pct: change,
         high: Some(ticker.high_24h),
         low: Some(ticker.low_24h),
         at_ms,
-    }))
+    }
 }
 
 fn instruments_from(envelope: Envelope<InstrumentRow>) -> Result<Vec<Instrument>, FetchError> {
@@ -197,6 +212,24 @@ fn instruments_from(envelope: Envelope<InstrumentRow>) -> Result<Vec<Instrument>
 pub(crate) fn parse_instruments(text: &str) -> Result<Vec<Instrument>, FetchError> {
     let envelope: Envelope<InstrumentRow> = serde_json::from_str(text).map_err(|_| FetchError::Parse)?;
     instruments_from(envelope)
+}
+
+#[cfg(test)]
+pub(crate) fn parse_tickers(text: &str, rows: &[Watched], now: i64) -> Vec<(String, Quote)> {
+    let Ok(envelope) = serde_json::from_str::<Envelope<TickerRow>>(text) else {
+        return Vec::new();
+    };
+    if envelope.code != "0" {
+        return Vec::new();
+    }
+    let all: HashMap<String, Quote> = envelope
+        .data
+        .into_iter()
+        .map(|ticker| (ticker.inst_id.clone(), quote_from(ticker, now)))
+        .collect();
+    rows.iter()
+        .filter_map(|row| all.get(&row.symbol).map(|quote| (row.key(), quote.clone())))
+        .collect()
 }
 
 #[cfg(test)]
@@ -233,6 +266,7 @@ struct InstrumentRow {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TickerRow {
+    inst_id: String,
     last: String,
     open_24h: String,
     high_24h: String,
