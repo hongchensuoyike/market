@@ -276,13 +276,24 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
     rt.settle_all();
 
     let [px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
+    let [ix, _, iw, _] = rt.presented("chart/candles/ink").unwrap().0;
     let mid = py + ph / 2.0;
+    // The marks sit inside a horizontal padding on both sides of the card.
+    let left_pad = ix - px;
+    let right_pad = px + pw - (ix + iw);
+    assert!(
+        (left_pad - 12.0).abs() < 0.5 && (right_pad - left_pad).abs() < 0.5,
+        "the plot keeps equal horizontal padding: {left_pad} / {right_pad}"
+    );
 
     // The middle of the plot is the middle candle, and the header and date read that candle.
-    hover_plot(&mut rt, px + pw * 0.5, mid);
+    hover_plot(&mut rt, ix + iw * 0.5, mid);
     let chart = rt.state.chart.as_ref().unwrap();
     assert_eq!(chart.hover, Some(30));
-    assert_eq!(chart.plot_w, pw, "the plot reports its own width");
+    assert_eq!(
+        chart.plot_w, iw,
+        "the plot reports its padded inner width"
+    );
     assert_header_reads(&rt, 30);
     let date = crate::model::format_date(chart.candles[30].time_ms);
     assert_eq!(
@@ -294,24 +305,24 @@ fn moving_over_the_plot_reads_one_candle_at_a_time() {
         "the plot carries no price box"
     );
     // The date is centred on the pointed candle's vertical line.
-    let centre = (30.0 + 0.5) / 60.0 * pw;
+    let centre = (30.0 + 0.5) / 60.0 * iw;
     let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
     assert!(
-        (dx + dw * 0.5 - (px + centre)).abs() < 0.6,
+        (dx + dw * 0.5 - (ix + centre)).abs() < 0.6,
         "the date is centred on the candle's line: {} vs {}",
         dx + dw * 0.5,
-        px + centre
+        ix + centre
     );
 
     // The last slot is the newest candle, and the header follows the pointer there.
-    hover_plot(&mut rt, px + pw - 1.0, mid);
+    hover_plot(&mut rt, ix + iw - 1.0, mid);
     assert_eq!(rt.state.chart.as_ref().unwrap().hover, Some(59));
     assert_header_reads(&rt, 59);
-    // At the far right the date may lean a little into the panel's padding, never past it.
+    // At the far right the date leans into the card's padding, never past the card.
     let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
     assert!(
-        dx >= px - 12.5 && dx + dw <= px + pw + 12.5,
-        "the date stays by the plot: {dx}+{dw}"
+        dx >= px - 0.5 && dx + dw <= px + pw + 0.5,
+        "the date stays inside the plot card: {dx}+{dw} vs {px}+{pw}"
     );
 
     // Leaving the plot puts the newest candle back on show.
@@ -344,15 +355,22 @@ fn the_volume_histogram_sits_under_the_candles_and_reads_the_same_column() {
     rt.frame(0.0);
     rt.settle_all();
 
-    let [_, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
+    let [_px, py, pw, ph] = rt.presented("chart/candles").unwrap().0;
+    let [_, _, cw, _] = rt.presented("chart/candles/ink").unwrap().0;
     let [vx, vy, vw, vh] = rt.presented("chart/volume/plot").unwrap().0;
+    let [bx, _, bw, _] = rt.presented("chart/volume/bars").unwrap().0;
     assert!((vw - pw).abs() < 0.5, "the histogram shares the candle width");
     assert!(vy >= py + ph, "the histogram sits under the candles");
     assert!((vh - 44.0).abs() < 0.5, "and keeps its own height: {vh}");
-    assert!(rt.presented("chart/volume/bars").is_some());
+    assert!(
+        (bx - vx - 12.0).abs() < 0.5
+            && (bw - cw).abs() < 0.5
+            && (vx + vw - (bx + bw) - 12.0).abs() < 0.5,
+        "the bars share the candle's horizontal padding: {bx} vs {vx}, {bw} vs {cw}"
+    );
 
     // Pointing at the histogram reads the same column, but names no price row, so no box.
-    hover_plot(&mut rt, vx + vw * 0.5, vy + vh * 0.5);
+    hover_plot(&mut rt, bx + bw * 0.5, vy + vh * 0.5);
     let chart = rt.state.chart.as_ref().unwrap();
     assert_eq!(chart.hover, Some(30));
     assert!(rt.presented("chart/readout").is_none(), "there is no price box");
@@ -369,7 +387,7 @@ fn the_volume_histogram_sits_under_the_candles_and_reads_the_same_column() {
         "the row reads the pointed candle's turnover"
     );
     let [dx, _, dw, _] = rt.presented("chart/date/value").unwrap().0;
-    assert!((dx + dw * 0.5 - (vx + (30.0 + 0.5) / 60.0 * vw)).abs() < 0.6);
+    assert!((dx + dw * 0.5 - (bx + (30.0 + 0.5) / 60.0 * bw)).abs() < 0.6);
 }
 
 #[test]

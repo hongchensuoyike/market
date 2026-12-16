@@ -21,6 +21,9 @@ const PLOT_H: f32 = 168.0;
 /// The volume histogram under the candles: its height and the gap between the two cards.
 const VOL_H: f32 = 44.0;
 const VOL_GAP: f32 = 8.0;
+/// The card's inner left/right padding, so the first and last candle (and volume bar) keep
+/// clear of the card's edges.
+const PLOT_PAD_X: f32 = 12.0;
 /// The ready body's height: stats, volume row, the two plots, the date row and their gaps.
 /// Loading and failure use it so switching phases cannot resize the panel.
 const BODY_H: f32 = 320.0;
@@ -30,8 +33,8 @@ const VALUE: TextStyle = TextStyle::new(12.0, 600.0).mono();
 /// the text can be placed without measuring it.
 const DATE_W: f32 = 82.0;
 const DATE_H: f32 = 18.0;
-/// How far the date may lean past the plot towards the panel's padding, so the newest and
-/// oldest candles can still keep it centred on their line.
+/// How far the date may lean past the inner plot into the card's horizontal padding, so the
+/// newest and oldest candles can still keep it centred on their line.
 const DATE_OVERFLOW: f32 = 12.0;
 
 pub fn sheet(s: &State, t: &AppTheme) -> El {
@@ -218,7 +221,8 @@ fn date(t: &AppTheme, chart: &ChartState, index: usize, candle: &Candle) -> El {
     let n = chart.candles.len();
     let left = if width > 0.0 && n > 0 {
         let centre = (index as f32 + 0.5) / n as f32 * width;
-        (centre - DATE_W * 0.5).clamp(-DATE_OVERFLOW, width - DATE_W + DATE_OVERFLOW)
+        PLOT_PAD_X
+            + (centre - DATE_W * 0.5).clamp(-DATE_OVERFLOW, width - DATE_W + DATE_OVERFLOW)
     } else {
         0.0
     };
@@ -329,42 +333,54 @@ fn plots(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         .key("chart/candles")
         .w_full()
         .h(PLOT_H)
-        .radius(12.0)
+        .px(PLOT_PAD_X)
         .fill(t.sunken)
-        .clip_rounded(12.0)
         .child(
-            canvas_with({
-                let candles = candles.clone();
-                move |size, _scale| marks(&candles, size, up, down)
-            })
-            .key("chart/candles/ink")
-                .absolute(0.0, 0.0)
+            el()
+                .key("chart/candles/area")
                 .w_full()
                 .h_full()
-                .a11y_hidden()
-                .role("presentation"),
-        )
-        .child(columns);
+                // The date label centres on the pointed candle's line.
+                .on_layout(|s: &mut State, [_, _, width, _]| s.measure_chart(width))
+                .child(
+                    canvas_with({
+                        let candles = candles.clone();
+                        move |size, _scale| marks(&candles, size, up, down)
+                    })
+                    .key("chart/candles/ink")
+                    .absolute(0.0, 0.0)
+                    .w_full()
+                    .h_full()
+                    .a11y_hidden()
+                    .role("presentation"),
+                )
+                .child(columns),
+        );
 
     let line = t.text.alpha(0.22);
     let volume_card = el()
         .key("chart/volume/plot")
         .w_full()
         .h(VOL_H)
-        .radius(12.0)
+        .px(PLOT_PAD_X)
         .fill(t.sunken)
-        .clip_rounded(12.0)
         .child(
-            canvas_with({
-                let candles = candles.clone();
-                move |size, _scale| volume_marks(&candles, hover, size, up, down, line)
-            })
-            .key("chart/volume/bars")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .a11y_hidden()
-            .role("presentation"),
+            el()
+                .key("chart/volume/area")
+                .w_full()
+                .h_full()
+                .child(
+                    canvas_with({
+                        let candles = candles.clone();
+                        move |size, _scale| volume_marks(&candles, hover, size, up, down, line)
+                    })
+                    .key("chart/volume/bars")
+                    .absolute(0.0, 0.0)
+                    .w_full()
+                    .h_full()
+                    .a11y_hidden()
+                    .role("presentation"),
+                ),
         );
 
     col()
@@ -377,24 +393,18 @@ fn plots(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         .focusable(true)
         .w_full()
         .gap(VOL_GAP)
-        // The date label centres on the pointed candle's line.
-        .on_layout(|s: &mut State, [_, _, width, _]| s.measure_chart(width))
         // The pointer's column picks the candle in either card.
         .on_pointer_move_local(move |s: &mut State, p, _| {
-            if n == 0 || !(p.w > 0.0) {
-                return;
+            if let Some(at) = slot_at(p.x, p.w, n) {
+                s.hover_chart(Some(at));
             }
-            let at = (p.x / p.w * n as f32).floor().clamp(0.0, n as f32 - 1.0);
-            s.hover_chart(Some(at as usize));
         })
         // A finger or a held mouse drags across either card to read candle after candle; a
         // pointer that leaves puts the newest back on show.
         .on_drag(move |s: &mut State, d: &mut Drag, _| {
-            if n == 0 || !(d.w > 0.0) {
-                return;
+            if let Some(at) = slot_at(d.x, d.w, n) {
+                s.hover_chart(Some(at));
             }
-            let at = (d.x / d.w * n as f32).floor().clamp(0.0, n as f32 - 1.0);
-            s.hover_chart(Some(at as usize));
         })
         .touch_drag_axis(true)
         .claims_drag_axis(true)
@@ -427,6 +437,19 @@ fn plots(t: &AppTheme, chart: &ChartState, up: Color, down: Color) -> El {
         })
         .child(candle_card)
         .child(volume_card)
+}
+
+/// Which equal candle slot a local x falls in, once the card's horizontal padding is removed;
+/// a pointer over the padding still resolves to the nearest end candle.
+fn slot_at(x: f32, w: f32, n: usize) -> Option<usize> {
+    let plot_w = w - 2.0 * PLOT_PAD_X;
+    if n == 0 || !(plot_w > 0.0) {
+        return None;
+    }
+    let at = ((x - PLOT_PAD_X) / plot_w * n as f32)
+        .floor()
+        .clamp(0.0, n as f32 - 1.0);
+    Some(at as usize)
 }
 
 /// One wick and one body per candle. Coordinates are points, so a wick is one point wide
@@ -526,7 +549,7 @@ fn volume_marks(
     shape
 }
 
-/// The plotted range with its headroom, so a wick stays off the rounded edge.
+/// The plotted range with its headroom, so a wick stays off the card's edge.
 fn range(candles: &[Candle]) -> Option<(f32, f32)> {
     let mut lo = f32::INFINITY;
     let mut hi = f32::NEG_INFINITY;
@@ -542,7 +565,7 @@ fn range(candles: &[Candle]) -> Option<(f32, f32)> {
     if !(lo.is_finite() && hi.is_finite()) {
         return None;
     }
-    // A little headroom top and bottom keeps a wick off the rounded edge.
+    // A little headroom top and bottom keeps a wick off the card's edge.
     let pad = ((hi - lo).abs().max(hi.abs() * 1e-4) * 0.08).max(1e-9);
     Some((lo - pad, hi + pad))
 }
