@@ -81,10 +81,6 @@ pub const TEXTS: &[(&str, [&str; 2])] = &[
         "sync.error.store",
         ["Couldn't save the token on this device", "无法把令牌保存到本机"],
     ),
-    (
-        "sync.touch_id",
-        ["read your Cloudflare R2 credentials", "读取你的 Cloudflare R2 凭证"],
-    ),
     ("settings.about", ["About", "关于"]),
     ("settings.version", ["Version {{version}}", "版本 {{version}}"]),
     ("settings.source", ["Prices from Binance, OKX and Eastmoney", "价格来自 Binance、OKX、东方财富"]),
