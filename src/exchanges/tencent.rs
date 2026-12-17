@@ -7,10 +7,11 @@
 //! last print passed through unchanged; the symbol this adapter stores is Tencent's own code
 //! (`usAAPL.OQ`, `sh600000`, `usNDX`), because that is what each request is built from.
 //!
-//! K-lines are unadjusted for shares: the A-share endpoint is asked without a forward-adjust
-//! suffix, US shares use the raw `kline/kline` endpoint, and only US indices use the adjusted
-//! endpoint because Tencent's raw US-index endpoint returns a single current bar. The portal
-//! publishes no turnover in its K-lines, so `Candle::quote_volume` is empty.
+//! K-lines come from Tencent's `newfqkline/get` endpoint without an adjust suffix: it serves
+//! unadjusted series for shares and full history for US indices, and carries turnover in
+//! column 8. A-share and A-share-index turnover arrives in 万元 (shifted to yuan here), US
+//! share turnover in dollars; Tencent's US-index column is the volume multiplied by the index
+//! level, not a traded amount, so that class leaves `Candle::quote_volume` empty.
 //!
 //! Volume is the field whose unit follows the market: Tencent counts an A-share (and its
 //! indices) in lots (手, 100 shares) and a US listing in shares, so the A-share series is
@@ -30,12 +31,8 @@ use crate::model::{
 
 const QUOTES: &str = "https://qt.gtimg.cn/q";
 const SEARCH: &str = "https://smartbox.gtimg.cn/s3/";
-/// A-share shares and indices, plus US shares: raw (unadjusted) K-lines.
-const KLINE: &str = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get";
-const KLINE_US: &str = "https://web.ifzq.gtimg.cn/appstock/app/kline/kline";
-/// Tencent's raw US endpoint serves the Nasdaq-100 only its current bar; this endpoint has
-/// the full history for US indices (indices need no dividend adjustment).
-const KLINE_US_INDEX: &str = "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get";
+/// Unadjusted K-lines for every listed class, with the turnover column the older endpoints omit.
+const KLINE: &str = "https://web.ifzq.gtimg.cn/appstock/app/newfqkline/get";
 /// Tencent drops a query with too many codes; the portal's own page keeps batches small too.
 const QUOTE_BATCH: usize = 80;
 
@@ -84,16 +81,8 @@ impl Tencent {
         limit: usize,
     ) -> Result<Vec<Candle>, FetchError> {
         let period = interval.tencent();
-        let (url, param) = if symbol.starts_with("us") {
-            if symbol.contains('.') {
-                (KLINE_US, format!("{symbol},{period},,,{limit},"))
-            } else {
-                (KLINE_US_INDEX, format!("{symbol},{period},,,{limit},qfq"))
-            }
-        } else {
-            (KLINE, format!("{symbol},{period},,,{limit},"))
-        };
-        let envelope: KlineEnvelope = get_json(&self.agent, url, &[("param", param.as_str())])?;
+        let param = format!("{symbol},{period},,,{limit},");
+        let envelope: KlineEnvelope = get_json(&self.agent, KLINE, &[("param", param.as_str())])?;
         candles_from(envelope, symbol, period, limit)
     }
 
@@ -258,6 +247,9 @@ fn candles_from(
         return Ok(Vec::new());
     };
     let lots = symbol.starts_with("sh") || symbol.starts_with("sz") || symbol.starts_with("bj");
+    // A US index has no '.' in its symbol; Tencent's amount column for it is volume × index
+    // level, not a traded amount, so it is not turnover.
+    let us_index = symbol.starts_with("us") && !symbol.contains('.');
     let mut out = Vec::with_capacity(rows.len().min(limit));
     for row in rows.iter().rev().take(limit).rev() {
         let row = row.as_array().ok_or(FetchError::Parse)?;
@@ -274,6 +266,19 @@ fn candles_from(
         let high = field(3)?;
         let low = field(4)?;
         let volume = field(5)?;
+        let amount = match row.get(8) {
+            Some(Value::String(text)) => text.trim().to_string(),
+            Some(Value::Number(number)) => number.to_string(),
+            _ => String::new(),
+        };
+        let quote_volume = if amount.is_empty() || amount == "-" || us_index {
+            String::new()
+        } else if lots {
+            // A-share turnover is reported in 万元; the candle keeps it in yuan.
+            shift_decimal(&amount, 4)
+        } else {
+            amount
+        };
         out.push(Candle {
             time_ms: parse_date_ms(&date).ok_or(FetchError::Parse)?,
             open,
@@ -285,7 +290,7 @@ fn candles_from(
             } else {
                 volume
             },
-            quote_volume: String::new(),
+            quote_volume,
         });
     }
     Ok(out)

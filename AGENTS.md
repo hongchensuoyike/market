@@ -174,13 +174,14 @@ assets/app-icon/ the app icon master, its PNG set and the Windows .ico
   (`usAAPL.OQ`, `sh600000`, `usNDX`), its quote half is the currency it trades in, and its row
   reads the code (`AAPL`, `600000`) above the venue's name for it (`苹果`, `浦发银行`) — no
   invented ticker, no reconstructed id, no English name the source does not have. Its K-lines
-  are unadjusted: A-share shares ask Tencent's K-line endpoint without a forward-adjust
-  suffix, US shares use the raw `kline/kline` endpoint, and only US indices use the adjusted
-  endpoint because Tencent's raw US-index endpoint returns just the current bar. A-share
-  volume arrives in lots, so the adapter shifts it to shares before it becomes a candle; US
-  volume is already shares. The lot unit follows the symbol's market prefix (`sh`/`sz`/`bj`
-  are lots, `us` is shares), not the source it came from. Tencent publishes no turnover in its
-  K-lines, so a listed candle's turnover is empty (shown as `—`). An index is the same kind of
+  come from Tencent's `newfqkline/get` endpoint without an adjust suffix: unadjusted for
+  shares and full history for US indices. A-share volume arrives in lots, so the adapter
+  shifts it to shares before it becomes a candle; US volume is already shares. The lot unit
+  follows the symbol's market prefix (`sh`/`sz`/`bj` are lots, `us` is shares), not the source
+  it came from. Turnover is the K-line's own turnover column: A-share shares and indices
+  report it in 万元 and the adapter shifts it to yuan, US shares report dollars; a US index's
+  column is the volume multiplied by the index level, not a traded amount, so its candle's
+  turnover stays empty (shown as `—`). An index is the same kind of
   row with its halves swapped — its name is the title and its code the line under it, since
   nobody knows an index by `000300` — and its quote half is `PTS`, not a currency. Search keeps
   a result only in the class the source asked for (A-share shares, US shares, or indices with

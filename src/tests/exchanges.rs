@@ -143,8 +143,8 @@ fn tencent_quote_skips_an_instrument_it_does_not_price() {
 
 #[test]
 fn tencent_candles_count_shares_on_both_markets() {
-    // Tencent orders date, open, close, high, low, volume; it publishes no turnover.
-    let cn = r#"{"code":0,"data":{"sh600000":{"day":[["2026-12-10","10.34","10.27","10.35","10.19","561570"]]}}}"#;
+    // Tencent orders date, open, close, high, low, volume, factor, turnover rate, turnover.
+    let cn = r#"{"code":0,"data":{"sh600000":{"day":[["2026-12-10","10.34","10.27","10.35","10.19","561570",{},"0.18","38423.50","0.00","0.00"]]}}}"#;
     let candles = crate::exchanges::tencent::parse_candles(cn, "sh600000", "day", 60).unwrap();
     assert_eq!(candles.len(), 1);
     let candle = &candles[0];
@@ -153,15 +153,26 @@ fn tencent_candles_count_shares_on_both_markets() {
     assert_eq!(candle.high, "10.35");
     assert_eq!(candle.low, "10.19");
     assert_eq!(candle.volume, "56157000", "an A-share lot is a hundred shares");
-    assert_eq!(candle.quote_volume, "", "Tencent publishes no turnover");
+    assert_eq!(
+        candle.quote_volume, "384235000",
+        "an A-share turnover arrives in 万元 and becomes yuan"
+    );
     assert_eq!(
         candle.time_ms,
         crate::model::parse_date_ms("2026-12-10").unwrap()
     );
 
-    let us = r#"{"code":0,"data":{"usAAPL.OQ":{"day":[["2026-12-09","348.840","352.270","354.700","345.330","99816031"]]}}}"#;
+    let us = r#"{"code":0,"data":{"usAAPL.OQ":{"day":[["2026-12-09","348.840","352.270","354.700","345.330","99816031",{},"0.68","34971249554.37","0.00","0.00"]]}}}"#;
     let candles = crate::exchanges::tencent::parse_candles(us, "usAAPL.OQ", "day", 60).unwrap();
     assert_eq!(candles[0].volume, "99816031", "a US listing counts shares");
+    assert_eq!(
+        candles[0].quote_volume, "34971249554.37",
+        "a US share turnover arrives in dollars"
+    );
+
+    let no_amount = r#"{"code":0,"data":{"sh600000":{"day":[["2026-12-10","10.34","10.27","10.35","10.19","561570"]]}}}"#;
+    let candle = &crate::exchanges::tencent::parse_candles(no_amount, "sh600000", "day", 60).unwrap()[0];
+    assert_eq!(candle.quote_volume, "", "a row without turnover stays empty");
 }
 
 #[test]
@@ -273,17 +284,24 @@ fn tencent_search_files_indices_apart_from_shares() {
 #[test]
 fn an_index_candle_counts_lots_by_its_own_market() {
     // The CSI 300 counts aggregate lots like an A-share; the Nasdaq 100 counts shares.
-    let csi = r#"{"code":0,"data":{"sh000300":{"day":[["2026-12-10","4009.06","4016.95","4053.65","3993.71","179053753"]]}}}"#;
+    let csi = r#"{"code":0,"data":{"sh000300":{"day":[["2026-12-17","4003.41","3992.54","4015.23","3987.81","141736854",{},"0.43","39209281.89","0.00","0.00"]]}}}"#;
     let candle = &crate::exchanges::tencent::parse_candles(csi, "sh000300", "day", 60).unwrap()[0];
-    assert_eq!(candle.close, "4016.95");
-    assert_eq!(candle.volume, "17905375300", "an A-share lot is a hundred shares");
+    assert_eq!(candle.close, "3992.54");
+    assert_eq!(candle.volume, "14173685400", "an A-share lot is a hundred shares");
+    assert_eq!(
+        candle.quote_volume, "392092818900",
+        "an A-share index turnover arrives in 万元 and becomes yuan"
+    );
 
-    let ndx = r#"{"code":0,"data":{"usNDX":{"month":[["2026-12-16","26119.10","26265.66","26320.36","25786.48","1012271143",{},"0.00"]]}}}"#;
+    let ndx = r#"{"code":0,"data":{"usNDX":{"month":[["2026-12-17","26744.61","27406.29","27411.28","26715.66","1907536604",{},"","52278510701769","",""]]}}}"#;
     let candle = &crate::exchanges::tencent::parse_candles(ndx, "usNDX", "month", 60).unwrap()[0];
-    assert_eq!(candle.close, "26265.66");
-    assert_eq!(candle.high, "26320.36");
-    assert_eq!(candle.volume, "1012271143", "a US listing counts shares");
-    assert_eq!(candle.quote_volume, "", "the portal publishes no turnover");
+    assert_eq!(candle.close, "27406.29");
+    assert_eq!(candle.high, "27411.28");
+    assert_eq!(candle.volume, "1907536604", "a US listing counts shares");
+    assert_eq!(
+        candle.quote_volume, "",
+        "Tencent's US-index amount is volume × index level, not turnover"
+    );
 }
 
 #[test]
@@ -389,6 +407,7 @@ fn live_stock_apis_answer() {
                 candle.close
             );
             assert!(!candle.volume.is_empty());
+            assert!(!candle.quote_volume.is_empty(), "{exchange:?} turnover");
         }
 
         let years = registry
@@ -399,6 +418,7 @@ fn live_stock_apis_answer() {
             crate::model::format_date(years[0].time_ms).ends_with("-01-01"),
             "{exchange:?} year starts on January 1st"
         );
+        assert!(years.iter().all(|candle| !candle.quote_volume.is_empty()));
     }
 
     // Indices: the A-share ones and the US ones are one source with one shape.
@@ -412,11 +432,20 @@ fn live_stock_apis_answer() {
     let feed = registry.feed(&[csi.watched()]);
     assert_eq!(feed.quotes.len(), 1, "index feed errors: {:?}", feed.errors);
     assert!(feed.quotes[0].1.change_pct.is_some());
+    let csi_day = registry
+        .candles(ExchangeId::Index, "sh000300", crate::model::Interval::Day, 60)
+        .unwrap();
+    assert!(!csi_day.is_empty(), "CSI 300 daily");
+    assert!(csi_day.iter().all(|candle| !candle.quote_volume.is_empty()));
 
     let ndx = registry
         .candles(ExchangeId::Index, "usNDX", crate::model::Interval::Day, 60)
         .unwrap();
     assert!(!ndx.is_empty(), "nasdaq daily");
+    assert!(
+        ndx.iter().all(|candle| candle.quote_volume.is_empty()),
+        "US index amount is not turnover"
+    );
     let years = registry
         .candles(ExchangeId::Index, "usNDX", crate::model::Interval::Year, 60)
         .unwrap();
