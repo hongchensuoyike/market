@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use rune::WindowPlacement;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Interval, Quote, Watched};
@@ -95,6 +96,45 @@ fn ten() -> u64 {
     10
 }
 
+/// The desktop window's last frame, saved so the next launch reopens in the same place.
+/// The fields are the ones `WindowPlacement` restores; the display/work-area hints are not
+/// kept because Rune revalidates the saved position against the connected displays at open.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WindowFrame {
+    pub position: (i32, i32),
+    pub size: (u32, u32),
+    pub scale: f64,
+    pub maximized: bool,
+    pub full_screen: bool,
+    #[serde(default)]
+    pub restore: Option<((i32, i32), (u32, u32))>,
+}
+
+impl WindowFrame {
+    pub fn from_placement(placement: WindowPlacement) -> Self {
+        Self {
+            position: placement.position,
+            size: placement.content_size,
+            scale: placement.scale,
+            maximized: placement.maximized,
+            full_screen: placement.full_screen,
+            restore: placement.restore,
+        }
+    }
+
+    pub fn placement(self) -> WindowPlacement {
+        WindowPlacement {
+            position: self.position,
+            content_size: self.size,
+            scale: self.scale,
+            maximized: self.maximized,
+            full_screen: self.full_screen,
+            restore: self.restore,
+            ..WindowPlacement::default()
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Prefs {
     /// Empty means "follow the system locale"; otherwise a catalog id such as `zh-CN`.
@@ -122,6 +162,9 @@ pub struct Prefs {
     pub phone_top_pad: i32,
     /// The K-line modal's last chosen interval; every new chart opens on it.
     pub chart_interval: Interval,
+    /// The desktop window's last frame; `None` opens centred on the first launch.
+    #[serde(default)]
+    pub window_placement: Option<WindowFrame>,
 }
 
 fn default_row_h() -> i32 {
@@ -145,6 +188,7 @@ impl Default for Prefs {
             bottom_content_y: 0,
             phone_top_pad: DEFAULT_PHONE_TOP_PAD,
             chart_interval: Interval::Day,
+            window_placement: None,
         }
     }
 }
@@ -161,6 +205,11 @@ impl Prefs {
             .bottom_content_y
             .clamp(BOTTOM_CONTENT_Y_MIN, BOTTOM_CONTENT_Y_MAX);
         self.phone_top_pad = self.phone_top_pad.clamp(PHONE_TOP_PAD_MIN, PHONE_TOP_PAD_MAX);
+        if let Some(frame) = self.window_placement.as_mut() {
+            if !frame.scale.is_finite() || frame.scale <= 0.0 {
+                frame.scale = 1.0;
+            }
+        }
     }
 
     pub fn refresh_index(&self) -> usize {

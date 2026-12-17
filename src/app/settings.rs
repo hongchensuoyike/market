@@ -87,6 +87,12 @@ impl State {
         self.persist();
     }
 
+    /// Remember the desktop window's last frame so the next launch reopens there.
+    pub fn remember_placement(&mut self, placement: rune::WindowPlacement) {
+        self.prefs.window_placement = Some(prefs::WindowFrame::from_placement(placement));
+        self.persist();
+    }
+
     pub fn is_dark(&self, system_dark: bool) -> bool {
         self.prefs.appearance.dark(system_dark)
     }

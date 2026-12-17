@@ -36,6 +36,11 @@ fn poll(state: &mut State, clock: f64, tx: &mut Tx) -> bool {
     state.tick(clock, tx)
 }
 
+fn on_placement(state: &mut State, placement: rune::WindowPlacement, _tx: &mut Tx) -> bool {
+    state.remember_placement(placement);
+    false
+}
+
 pub fn start() {
     // The window, taskbar, Alt+Tab and app-switcher icon, before any window opens.
     icon::install();
@@ -52,8 +57,8 @@ pub fn start() {
         ..AppSpec::new("Market", size, State::default, view::view)
     };
 
-    let app = App::new(spec)
-        .centered()
+    let saved = prefs::load().window_placement;
+    let mut app = App::new(spec)
         .titlebar(rune::Titlebar::new(metrics::TITLEBAR_H).controls(false))
         // The phone's width stays fixed, the window height belongs to the user: the same
         // min/max width pins ordinary dragging, and `view` re-asserts the width after a
@@ -65,7 +70,12 @@ pub fn start() {
                 .min_size((metrics::PHONE_W, metrics::WINDOW_H_MIN))
                 .max_size((metrics::PHONE_W, metrics::WINDOW_H_MAX)),
         )
+        .on_placement(on_placement)
         .on_close(|state: &mut State, _tx: &mut Tx| state.close());
+    app = match saved {
+        Some(frame) => app.window_placement(frame.placement()),
+        None => app.centered(),
+    };
 
     let handle = app.handle();
     app.on_ready(move |_| {

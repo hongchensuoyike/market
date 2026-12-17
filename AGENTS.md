@@ -210,7 +210,7 @@ assets/app-icon/ the app icon master, its PNG set and the Windows .ico
 - No explanatory copy on screens. Labels, errors and real warnings only.
 - Every screen/sub-state gets a scene that runs without network, keys or the clock. Look at the
   `--scale 2` PNG after UI changes; a clipped row passes `cargo check`.
-- The desktop window keeps the phone's 390 pt width and a user-resizable height (480 pt floor, band included): maximizing adds rows, never a scaled page. A window-manager snap/tile that bypasses the min/max hints is pulled back to 390 pt in `view`. A tablet keeps the same centred column with the screen's height.
+- The desktop window keeps the phone's 390 pt width and a user-resizable height (480 pt floor, band included): maximizing adds rows, never a scaled page. A window-manager snap/tile that bypasses the min/max hints is pulled back to 390 pt in `view`. A tablet keeps the same centred column with the screen's height. The desktop window remembers its last frame in `prefs.json` (`window_placement`, from `App::on_placement`) and reopens there; a launch with no saved frame opens centred, and Rune drops a saved position that is no longer on a connected display.
 - Keep `Cargo.toml`'s `[patch.crates-io]` entries identical to `../rune/Cargo.toml`.
 
 ## Finding Rune answers

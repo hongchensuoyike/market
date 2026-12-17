@@ -4,6 +4,36 @@ use super::support::*;
 use crate::model::{ExchangeId, Watched};
 
 #[test]
+fn the_desktop_window_frame_is_remembered_in_prefs() {
+    let placement = rune::WindowPlacement {
+        position: (240, 180),
+        content_size: (780, 1760),
+        scale: 2.0,
+        maximized: false,
+        full_screen: false,
+        restore: Some(((200, 160), (780, 1700))),
+        ..rune::WindowPlacement::default()
+    };
+    let mut state = crate::app::State::default();
+    state.scene_state();
+    state.remember_placement(placement);
+    let frame = state.prefs.window_placement.expect("the frame is saved");
+    assert_eq!(frame.position, (240, 180));
+    assert_eq!(frame.size, (780, 1760));
+    assert_eq!(frame.scale, 2.0);
+    assert_eq!(frame.restore, Some(((200, 160), (780, 1700))));
+    let restored = frame.placement();
+    assert_eq!(restored.position, placement.position);
+    assert_eq!(restored.content_size, placement.content_size);
+    assert_eq!(restored.scale, placement.scale);
+    assert_eq!(restored.restore, placement.restore);
+
+    let json = serde_json::to_string(&state.prefs).unwrap();
+    let decoded: crate::prefs::Prefs = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded.window_placement, Some(frame));
+}
+
+#[test]
 fn a_vertical_touch_swipe_on_a_settings_slider_scrolls_without_changing_it() {
     crate::i18n::set_locale(0);
     let mut state = crate::app::State::default();
