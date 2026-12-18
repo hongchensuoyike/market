@@ -1,0 +1,62 @@
+name: CI
+
+# Check and test on the three desktop targets. The app depends on the sibling checkout
+# `../rune` (upstream dev), so CI checks out Rune beside the app, never edits it, and runs
+# the same offline test suite the local checkout does.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  check-and-test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: market
+    steps:
+      - name: Check out market
+        uses: actions/checkout@v5
+        with:
+          path: market
+      - name: Check out Rune (sibling ../rune path dependency)
+        uses: actions/checkout@v5
+        with:
+          repository: anomalyco/rune
+          ref: dev
+          path: rune
+      - name: Install Linux windowing libraries
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libvulkan1 mesa-vulkan-drivers
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: market -> target
+          cache-on-failure: true
+      - name: Check all targets
+        run: cargo check --locked --all-targets
+      - name: Run tests
+        run: cargo test --locked

@@ -455,15 +455,15 @@ and be reset.
 - A suspected framework bug is checked against the current `../rune` head first, then solved in
   app code and discussed with the user per **Rune framework is read-only** — never by editing
   `../rune`. Never add private patches for Rune's forks.
-- There is no hosted CI: every build runs from this checkout with `../rune` in place. After the
-  checkout moves run `cargo test --offline` and `cargo check --all-targets --offline`.
+- `.github/workflows/ci.yml` checks out this repo beside `anomalyco/rune` (`dev`) and runs
+  `cargo check --locked --all-targets` and `cargo test --locked` on Linux, macOS and Windows.
+  Local builds still run from this checkout with `../rune` in place; after the checkout moves
+  run `cargo test --offline` and `cargo check --all-targets --offline`.
 
 ## Git
 
 - Commit every finished code change to the local repository (`git add -A && git commit`); do not
   leave work uncommitted.
-- The market tree has no `.git` yet (a `.gitignore` is in place): initialise one before relying
-  on this rule.
 - Don't commit `target/`, snapshots, videos or logs unless a doc links to them.
 - Don't commit secrets, machine paths, session IDs or private links.
 
